@@ -27,10 +27,10 @@ export async function createHook(options: { token?: string; name?: string } = {}
   return (await response.json()) as Created;
 }
 
-export function send(name: string, path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Reply> {
+export function send(name: string, path: string, init: { method?: string; headers?: Record<string, string>; body?: string; host?: string } = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const length = init.body === undefined ? {} : { "content-length": String(Buffer.byteLength(init.body)) };
-    const headers = { ...length, ...init.headers, host: `${name}.${hookDomain}` };
+    const headers = { ...length, ...init.headers, host: init.host ?? `${name}.${hookDomain}` };
     const request = httpRequest({ host: "127.0.0.1", port: serverPort, path, method: init.method ?? "GET", headers }, (response) => {
       const chunks: Buffer[] = [];
       response.on("data", (chunk: Buffer) => chunks.push(chunk));

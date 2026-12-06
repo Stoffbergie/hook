@@ -78,3 +78,12 @@ test("creating too many hooks from one address is refused", async () => {
   assert.equal(statuses[0], 201);
   assert.equal(statuses.at(-1), 429);
 });
+
+test("a hook URL with a trailing dot records like the plain one", async () => {
+  const hook = await createHook();
+  const reply = await send(hook.name, "/dotted", { method: "POST", body: "fqdn", host: `${hook.name}.${hookDomain}.` });
+  assert.equal(reply.status, 200);
+  assert.equal(reply.text, "ok\n");
+  const [latest] = await requests(hook.name, hook.key);
+  assert.equal(latest.path, "/dotted");
+});

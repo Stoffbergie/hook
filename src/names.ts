@@ -21,7 +21,9 @@ export function validName(name: string): boolean {
 
 export function hookName(hostname: string, domain: string): string | null {
   const suffix = `.${domain}`;
-  if (!hostname.endsWith(suffix)) return null;
-  const name = hostname.slice(0, -suffix.length);
+  let host = hostname;
+  if (host.endsWith(".")) host = host.slice(0, -1);
+  if (!host.endsWith(suffix)) return null;
+  const name = host.slice(0, -suffix.length);
   return name.includes(".") ? null : name;
 }
