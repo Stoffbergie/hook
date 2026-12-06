@@ -47,7 +47,11 @@ export class Hook extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
-    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS requests (
+    this.createTable();
+  }
+
+  private createTable(): void {
+    this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       at INTEGER NOT NULL,
       method TEXT NOT NULL,
@@ -63,6 +67,7 @@ export class Hook extends DurableObject<Env> {
     const existing = await this.meta();
     if (existing) return owned && existing.owned ? existing : null;
     const meta: HookMeta = { name, key: randomKey(), owned, createdAt: Date.now() };
+    this.createTable();
     await this.ctx.storage.put("meta", meta);
     await this.bump(true);
     return meta;

@@ -100,3 +100,19 @@ test("creating hooks is rate limited per IPv6 /64, not per address", async () =>
   const neighbour = await fetch(`${baseUrl}/`, { method: "POST", headers: { "CF-Connecting-IP": `${network.slice(0, -1)}${network.endsWith("0") ? "1" : "0"}::1` } });
   assert.equal(neighbour.status, 201);
 });
+
+test("the owner can delete a named hook and create it again straight away", async () => {
+  const name = uniqueName("again");
+  const first = await createHook({ token: ownerToken, name });
+  await send(name, "/first", { method: "POST", body: "1" });
+  const deleted = await fetch(`${baseUrl}/${name}`, { method: "DELETE", headers: { Authorization: `Bearer ${first.key}` } });
+  assert.equal(deleted.status, 200);
+
+  const second = await createHook({ token: ownerToken, name });
+  const reply = await send(name, "/second", { method: "POST", body: "2" });
+  assert.equal(reply.status, 200);
+  assert.deepEqual(
+    (await requests(name, second.key)).map((summary) => summary.path),
+    ["/second"]
+  );
+});
