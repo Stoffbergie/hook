@@ -21,11 +21,12 @@ details{margin-top:2.5rem}
 summary{color:var(--muted);cursor:pointer}
 details p{margin-top:2rem}
 .log{margin-top:2rem;border-top:1px solid var(--line)}
-.row{display:grid;grid-template-columns:5.5rem 4.5rem minmax(0,1fr) 5rem;gap:1rem;padding:.35rem 0;border-bottom:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;color:inherit;font:inherit;text-align:left}
-.row span:nth-child(3){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row{display:grid;grid-template-columns:8ch 10ch minmax(0,1fr) 9ch;gap:1rem;padding:.35rem 0;border-bottom:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;color:inherit;font:inherit;text-align:left}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row span:nth-child(4){text-align:right}
 .row .dim,.dim{color:var(--muted)}
 pre{margin:.5rem 0 1rem;padding:.75rem 0;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg)}
-@media(max-width:600px){.commands{grid-template-columns:1fr;gap:0}.commands dd{margin-bottom:1rem}.row{grid-template-columns:4rem minmax(0,1fr) 4rem}.row span:nth-child(1){display:none}}
+@media(max-width:600px){.commands{grid-template-columns:1fr;gap:0}.commands dd{margin-bottom:1rem}.row{grid-template-columns:10ch minmax(0,1fr) 9ch}.row span:nth-child(1){display:none}}
 :focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 `;
 
@@ -165,6 +166,7 @@ const render = (request, formatter) => {
   if (!row) {
     row = document.createElement("button")
     row.className = "row"
+    row.setAttribute("aria-expanded", "false")
     row.innerHTML = "<span class=dim></span><span></span><span></span><span class=dim></span>"
     row.addEventListener("click", () => toggle(request.id, row))
     rows.set(request.id, row)
@@ -199,12 +201,23 @@ const renderAll = (requests) => {
 }
 const toggle = async (id, row) => {
   const open = row.nextElementSibling
-  if (open && open.tagName === "PRE") return open.remove()
+  if (open && open.tagName === "PRE") {
+    row.setAttribute("aria-expanded", "false")
+    return open.remove()
+  }
   const pre = document.createElement("pre")
   pre.textContent = "Loading…"
   row.after(pre)
-  const response = await fetch("/" + name + "/requests/" + id, { headers: { Authorization: "Bearer " + key } })
-  const detail = await response.json()
+  row.setAttribute("aria-expanded", "true")
+  let detail
+  try {
+    const response = await fetch("/" + name + "/requests/" + id, { headers: { Authorization: "Bearer " + key } })
+    if (!response.ok) throw new Error(String(response.status))
+    detail = await response.json()
+  } catch {
+    pre.textContent = "Could not load this request."
+    return
+  }
   let body = detail.bodyEncoding === "base64" ? "(binary, " + size(detail.size) + ")" : detail.body
   if (detail.bodyEncoding !== "base64") {
     try { body = JSON.stringify(JSON.parse(body), null, 2) } catch {}
