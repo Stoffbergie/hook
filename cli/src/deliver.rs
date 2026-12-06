@@ -74,7 +74,7 @@ impl Deliverer {
             .request(method, format!("{}{}", self.target.http, detail.path));
         for (name, value) in detail.headers {
             if !SKIPPED.contains(&name.as_str()) {
-                request = request.header(name, value);
+                request = request.header(name, value.into_bytes());
             }
         }
         let started = Instant::now();

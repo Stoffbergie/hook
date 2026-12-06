@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "vite-plus/test";
-import { createHook, freePort, newHome, ownerToken, printed, runCli, send, startCatching, startLocal, startWatching, uniqueName } from "../helpers/hook";
+import { createHook, detail, freePort, newHome, ownerToken, printed, requests, runCli, send, startCatching, startLocal, startWatching, uniqueName } from "../helpers/hook";
 
 test("hook on its own gives a URL and prints each request as it arrives", async () => {
   const cli = await startCatching([]);
@@ -29,6 +29,24 @@ test("hook --to delivers each webhook to localhost as it arrives", async () => {
     assert.equal(first.headers["stripe-signature"], "t=1,v1=abc");
     assert.equal(first.headers["content-type"], "application/json");
     assert.equal(second.body, "second");
+  } finally {
+    cli.stop();
+    await local.close();
+  }
+});
+
+test("hook --to delivers header values that are not ASCII", async () => {
+  const local = await startLocal();
+  const cli = await startCatching(["--to", String(local.port)]);
+  try {
+    const utf8 = "café ✓";
+    await send(cli.name, "/unicode", { method: "POST", headers: { "x-name": Buffer.from(utf8).toString("latin1") }, body: "{}" });
+    await printed(cli, /POST\s+200\s+\/unicode/);
+    const key = cli.output().match(/#([A-Za-z0-9_-]+)/)?.[1] ?? "";
+    const [summary] = await requests(cli.name, key);
+    const recorded = await detail(cli.name, key, summary.id);
+    const [delivered] = local.received;
+    assert.equal(Buffer.from(String(delivered.headers["x-name"]), "latin1").toString("utf8"), recorded.headers["x-name"]);
   } finally {
     cli.stop();
     await local.close();
