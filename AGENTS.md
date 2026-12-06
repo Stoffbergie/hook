@@ -9,3 +9,4 @@ Contract notes for this repo:
 - The usage rows in `src/pages.ts` are the documentation: the homepage, its hidden descriptions for agents and the text that curl gets come from them.
 - Pages are monospace, monotone and framework-free, with system fonts only, matching keep.stoff.dev and reach.stoff.dev.
 - Tests are end-to-end in `tests/e2e` against the real Worker with the real CLI and real local servers. Cover user workflows, not internals.
+- `tests/e2e/properties.test.ts` checks invariants with generated inputs (fast-check) against the same Worker: byte-for-byte capture, limits, key isolation, hook hosts only recording, and the viewer never running a requested name as script. Its method list is what Cloudflare accepts; it skips OPTIONS and backslashes because the local Vite server answers those itself.
