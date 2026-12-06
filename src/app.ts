@@ -149,7 +149,17 @@ function same(a: string, b: string): boolean {
 async function allowed(c: AppContext, limiter: RateLimit): Promise<boolean> {
   const address = c.req.header("cf-connecting-ip");
   if (!address) return true;
-  return (await limiter.limit({ key: address })).success;
+  return (await limiter.limit({ key: limitKey(address) })).success;
+}
+
+function limitKey(address: string): string {
+  if (!address.includes(":")) return address;
+  const [head, tail] = address.split("::");
+  const headGroups = head ? head.split(":") : [];
+  const tailGroups = tail ? tail.split(":") : [];
+  const zeroGroups = tail === undefined ? [] : Array.from({ length: Math.max(8 - headGroups.length - tailGroups.length, 0) }, () => "0");
+  const networkGroups = [...headGroups, ...zeroGroups, ...tailGroups].slice(0, 4);
+  return `${networkGroups.map((group) => Number.parseInt(group, 16).toString(16)).join(":")}::/64`;
 }
 
 function hookUrl(name: string, domain: string): string {

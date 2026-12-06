@@ -87,3 +87,16 @@ test("a hook URL with a trailing dot records like the plain one", async () => {
   const [latest] = await requests(hook.name, hook.key);
   assert.equal(latest.path, "/dotted");
 });
+
+test("creating hooks is rate limited per IPv6 /64, not per address", async () => {
+  const network = Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16)).join(":");
+  const statuses: number[] = [];
+  for (let attempt = 0; attempt < 31; attempt += 1) {
+    const address = `${network}:${Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16)).join(":")}`;
+    const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "CF-Connecting-IP": address } });
+    statuses.push(response.status);
+  }
+  assert.deepEqual(statuses, [...Array.from({ length: 30 }, () => 201), 429]);
+  const neighbour = await fetch(`${baseUrl}/`, { method: "POST", headers: { "CF-Connecting-IP": `${network.slice(0, -1)}${network.endsWith("0") ? "1" : "0"}::1` } });
+  assert.equal(neighbour.status, 201);
+});
