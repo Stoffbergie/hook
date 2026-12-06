@@ -89,7 +89,6 @@ export async function startWatching(args: string[], options: { token?: string; h
     () => (cli.output().includes("Watching") ? true : undefined),
     () => `CLI did not start watching\n${cli.output()}`
   );
-  await sleep(1000);
   return cli;
 }
 

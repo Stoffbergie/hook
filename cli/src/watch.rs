@@ -70,7 +70,8 @@ async fn session(
                     .await?
                     .first()
                     .map_or(0, |latest| latest.id),
-            )
+            );
+            output::note(&format!("Watching {}. Stop anytime: Ctrl+C", hook.name));
         }
     }
     let mut ping =
