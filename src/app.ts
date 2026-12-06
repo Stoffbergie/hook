@@ -53,7 +53,11 @@ app.post("/", async (c) => {
 });
 
 app.get("/:name", async (c) => {
-  if (wantsHtml(c.req.raw.headers) && !c.req.header("authorization")) return c.html(viewerPage(c.req.param("name"), c.env.HOOK_DOMAIN));
+  if (wantsHtml(c.req.raw.headers) && !c.req.header("authorization")) {
+    const name = c.req.param("name");
+    if (!validName(name)) return c.html(notFoundPage(), 404);
+    return c.html(viewerPage(name, c.env.HOOK_DOMAIN));
+  }
   const access = await authorize(c);
   if ("response" in access) return access.response;
   const { meta, stub } = access;

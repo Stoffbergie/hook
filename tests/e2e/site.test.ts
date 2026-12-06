@@ -24,3 +24,13 @@ test("a hook's watch link opens a live viewer page", async () => {
   assert.match(html, new RegExp(`https://${hook.name}\\.hook\\.test`));
   assert.match(html, /new WebSocket/);
 });
+
+test("a viewer link with an invalid hook name never reaches the page script", async () => {
+  const names = ["</script><script>alert(document.domain)</script>", "$'", "UPPER", "a.b", "x".repeat(33)];
+  for (const name of names) {
+    const page = await fetch(`${baseUrl}/${encodeURIComponent(name)}`, { headers: { Accept: "text/html" } });
+    assert.equal(page.status, 404, name);
+    const html = await page.text();
+    assert.ok(!html.includes("<script>"), name);
+  }
+});
