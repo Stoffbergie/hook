@@ -3,7 +3,7 @@ import { request as httpRequest } from "node:http";
 import fc from "fast-check";
 import { test } from "vite-plus/test";
 import { WebSocket } from "ws";
-import { baseUrl, createHook, detail, hookDomain, requests, type Created } from "../helpers/hook";
+import { baseUrl, detail, hookDomain, requests, type Created } from "../helpers/hook";
 
 const serverPort = new URL(baseUrl).port;
 const runs = { numRuns: 20 };
@@ -98,6 +98,16 @@ function upgradeStatus(routePath: string, presented: string, usesProtocol: boole
       reject(error);
     });
   });
+}
+
+let createdHooks = 0;
+
+async function createHook(): Promise<Created> {
+  createdHooks += 1;
+  const address = `198.51.100.${createdHooks}`;
+  const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { Accept: "application/json", "CF-Connecting-IP": address } });
+  if (response.status !== 201) throw new Error(`create failed: ${response.status} ${await response.text()}`);
+  return (await response.json()) as Created;
 }
 
 let shared: Created | undefined;
