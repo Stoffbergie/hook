@@ -19,13 +19,7 @@
 
 Run one command, paste the URL into Stripe, GitHub or anything else that sends webhooks, and watch them arrive. Add `--to 3000` and each one is delivered to your local server too. Missed one while your server was down? Replay it.
 
-```console
-$ hook --to 3000
-https://k3m9xq2a.hook.stoff.dev → localhost:3000
-Requests appear below. Watch in a browser: https://hook.stoff.dev/k3m9xq2a#5Yc0…
-POST    200  /stripe 31ms
-POST    -    /stripe nothing answered on localhost:3000
-```
+<img src="docs/demo.svg" alt="hook --to 3000 catches a webhook and delivers it to localhost:3000, then hook replay sends it again">
 
 ## Features
 
