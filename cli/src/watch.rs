@@ -1,9 +1,12 @@
 use crate::{api, deliver::Deliverer, output};
 use anyhow::Result;
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use std::time::Duration;
+use tokio::time::MissedTickBehavior;
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::HeaderValue, Message};
+
+const PING_INTERVAL: Duration = Duration::from_secs(15);
 
 #[derive(Deserialize)]
 enum EventKind {
@@ -66,22 +69,41 @@ async fn session(
             )
         }
     }
-    while let Some(message) = socket.next().await {
-        let Message::Text(text) = message? else {
-            continue;
-        };
-        let Ok(Event {
-            t,
-            request: Some(request),
-        }) = serde_json::from_str::<Event>(&text)
-        else {
-            continue;
-        };
-        if matches!(t, EventKind::Request) {
-            arrived(hook, deliverer, last, &request).await?;
+    let mut ping =
+        tokio::time::interval_at(tokio::time::Instant::now() + PING_INTERVAL, PING_INTERVAL);
+    ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut heard_since_ping = true;
+    loop {
+        tokio::select! {
+            biased;
+            message = socket.next() => {
+                let Some(message) = message else {
+                    return Ok(());
+                };
+                heard_since_ping = true;
+                let Message::Text(text) = message? else {
+                    continue;
+                };
+                let Ok(Event {
+                    t,
+                    request: Some(request),
+                }) = serde_json::from_str::<Event>(&text)
+                else {
+                    continue;
+                };
+                if matches!(t, EventKind::Request) {
+                    arrived(hook, deliverer, last, &request).await?;
+                }
+            }
+            _ = ping.tick() => {
+                if !heard_since_ping {
+                    anyhow::bail!("no reply from the server");
+                }
+                heard_since_ping = false;
+                socket.send(Message::Ping(Default::default())).await?;
+            }
         }
     }
-    Ok(())
 }
 
 async fn arrived(
