@@ -47,7 +47,6 @@ export class Hook extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
-    this.createTable();
   }
 
   private createTable(): void {
@@ -74,7 +73,9 @@ export class Hook extends DurableObject<Env> {
   }
 
   async meta(): Promise<HookMeta | undefined> {
-    return this.ctx.storage.get<HookMeta>("meta");
+    const meta = await this.ctx.storage.get<HookMeta>("meta");
+    if (meta) this.createTable();
+    return meta;
   }
 
   async overview(): Promise<{ expiresAt: number | null; requests: RequestSummary[] }> {
