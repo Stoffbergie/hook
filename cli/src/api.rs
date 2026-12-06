@@ -57,6 +57,8 @@ pub fn client() -> Result<Client> {
     let client = Client::builder()
         .user_agent(concat!("hook/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(30))
+        .pool_idle_timeout(Duration::from_secs(10))
         .build()?;
     Ok(CLIENT.get_or_init(|| client).clone())
 }
