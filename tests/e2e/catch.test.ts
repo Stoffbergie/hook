@@ -86,6 +86,8 @@ test("a hook URL with a trailing dot records like the plain one", async () => {
   assert.equal(reply.text, "ok\n");
   const [latest] = await requests(hook.name, hook.key);
   assert.equal(latest.path, "/dotted");
+});
+
 test("creating hooks is rate limited per IPv6 /64, not per address", async () => {
   const network = Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16)).join(":");
   const statuses: number[] = [];
