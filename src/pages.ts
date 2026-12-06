@@ -237,21 +237,39 @@ const start = async () => {
     const after = firstConnection ? newestId : Math.max(0, oldestId - 1)
     firstConnection = false
     const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/" + name + "/connect", ["hook", key])
+    let heardSincePing = true
+    let replaced = false
+    const reconnect = () => {
+      if (replaced) return
+      replaced = true
+      clearInterval(pinger)
+      socket.onclose = null
+      socket.close()
+      setTimeout(connect, 2000)
+    }
+    const pinger = setInterval(() => {
+      if (socket.readyState !== WebSocket.OPEN) return
+      if (!heardSincePing) return reconnect()
+      heardSincePing = false
+      socket.send("ping")
+    }, 15000)
     socket.onopen = async () => {
       try {
-        const response = await fetch("/" + name + "/requests?after=" + after + "&limit=100", { headers: { Authorization: "Bearer " + key } })
-        if (!response.ok) return socket.close()
+        const response = await fetch("/" + name + "/requests?after=" + after + "&limit=100", { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(10000) })
+        if (!response.ok) return reconnect()
         const missed = await response.json()
         renderAll(missed)
       } catch {
-        socket.close()
+        reconnect()
       }
     }
     socket.onmessage = (event) => {
+      heardSincePing = true
+      if (event.data === "pong") return
       const message = JSON.parse(event.data)
       if (message.t === "request") render(message.request)
     }
-    socket.onclose = () => setTimeout(connect, 2000)
+    socket.onclose = reconnect
   }
   connect()
 }
