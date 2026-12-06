@@ -75,7 +75,6 @@ async fn run(cli: Cli) -> Result<()> {
         Some(Command::Watch { hook, to }) => {
             let hook = api::resolve(&hook)?;
             let deliverer = deliverer(to)?;
-            output::note(&format!("Watching {}. Stop anytime: Ctrl+C", hook.name));
             until_interrupted(watch::run(&hook, deliverer.as_ref(), None)).await
         }
         Some(Command::Replay { hook, ids, to }) => {
