@@ -2,7 +2,7 @@ use crate::{api, deliver::Deliverer, output};
 use anyhow::Result;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::time::MissedTickBehavior;
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::HeaderValue, Message};
 
@@ -26,10 +26,14 @@ pub async fn run(hook: &api::Hook, deliverer: Option<&Deliverer>, from: Option<u
     let mut last = from;
     let mut delay = 1;
     loop {
+        let started = Instant::now();
         match session(hook, deliverer, &mut last).await {
             Ok(()) => delay = 1,
             Err(error) if error.downcast_ref::<api::Refused>().is_some() => return Err(error),
             Err(error) => output::note(&format!("Disconnected: {error}")),
+        }
+        if started.elapsed() > Duration::from_secs(30) {
+            delay = 1;
         }
         tokio::time::sleep(Duration::from_secs(delay)).await;
         delay = (delay * 2).min(30);
