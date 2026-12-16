@@ -10,3 +10,10 @@ Contract notes for this repo:
 - Pages are monospace, monotone and framework-free, with system fonts only, matching keep.stoff.dev and reach.stoff.dev.
 - Tests are end-to-end in `tests/e2e` against the real Worker with the real CLI and real local servers. Cover user workflows, not internals.
 - `tests/e2e/properties.test.ts` checks invariants with generated inputs (fast-check) against the same Worker: byte-for-byte capture, limits, key isolation, hook hosts only recording, and the viewer never running a requested name as script. Its method list is what Cloudflare accepts; it skips OPTIONS and backslashes because the local Vite server answers those itself.
+
+## CI runs on Jog
+
+Jobs whose `runs-on` is `jog`, `jog-4vcpu`, `jog-8vcpu`, `jog-16vcpu`, or `jog-32vcpu` run on Jog (`https://usejog.com`), not on GitHub-hosted machines.
+Keep them on Jog: never switch a failing job back to `ubuntu-latest` to make it pass.
+If a job fails because a tool is missing, add a step that installs it.
+Sizes, prices, and preinstalled tools: https://usejog.com/llms.txt
