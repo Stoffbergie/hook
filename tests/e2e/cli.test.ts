@@ -144,3 +144,18 @@ test("one request is readable at /<name>/<id> as well as /<name>/requests/<id>",
   assert.deepEqual(await short.json(), await detail(hook.name, hook.key, 1));
   assert.equal((await fetch(`${baseUrl}/${hook.name}/1`)).status, 401);
 });
+
+test("hook --to stops once nothing reads its output, and does not deliver twice", async () => {
+  const local = await startLocal();
+  const cli = await startCatching(["--to", String(local.port)]);
+  try {
+    const exited = new Promise((resolve) => cli.process.on("exit", resolve));
+    cli.process.stdout?.destroy();
+    await send(cli.name, "/once", { method: "POST", body: "{}" });
+    assert.equal(await exited, 0);
+    assert.equal(local.received.length, 1);
+  } finally {
+    cli.stop();
+    await local.close();
+  }
+});

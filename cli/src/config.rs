@@ -1,3 +1,4 @@
+use crate::output;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -77,8 +78,8 @@ pub fn edit(token: Option<String>) -> Result<()> {
         Some(_) => "set".to_string(),
         None => "not set".to_string(),
     };
-    println!("token: {shown}");
-    println!("config: {}", path()?.display());
+    output::line(&format!("token: {shown}"))?;
+    output::line(&format!("config: {}", path()?.display()))?;
     Ok(())
 }
 

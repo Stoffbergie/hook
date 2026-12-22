@@ -65,6 +65,9 @@ fn main() {
 #[tokio::main(flavor = "current_thread")]
 async fn execute(cli: Cli) {
     if let Err(error) = run(cli).await {
+        if output::reader_left(&error) {
+            return;
+        }
         eprintln!("hook: {error:#}");
         std::process::exit(1);
     }
@@ -82,7 +85,7 @@ async fn run(cli: Cli) -> Result<()> {
         }
         Some(Command::Ls) => {
             for (name, saved) in config::load()?.hooks {
-                println!("{name:<10} {}", saved.url);
+                output::line(&format!("{name:<10} {}", saved.url))?;
             }
             Ok(())
         }
@@ -92,7 +95,7 @@ async fn run(cli: Cli) -> Result<()> {
             let mut config = config::load()?;
             config.hooks.remove(&hook.name);
             config::save(&config)?;
-            println!("deleted {}", hook.name);
+            output::line(&format!("deleted {}", hook.name))?;
             Ok(())
         }
         Some(Command::Config { token }) => config::edit(token),
@@ -108,8 +111,8 @@ async fn catch(name: Option<String>, to: Option<String>) -> Result<()> {
     let deliverer = deliverer(to)?;
     let created = api::create(name.as_deref(), token.as_deref()).await?;
     match &deliverer {
-        Some(deliverer) => println!("{} → {}", created.url, deliverer.target()),
-        None => println!("{}", created.url),
+        Some(deliverer) => output::line(&format!("{} → {}", created.url, deliverer.target()))?,
+        None => output::line(&created.url)?,
     }
     output::note(&format!(
         "Requests appear below. Watch in a browser: {}",
