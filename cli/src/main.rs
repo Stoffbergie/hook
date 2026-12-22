@@ -123,7 +123,15 @@ async fn run(cli: Cli) -> Result<()> {
         Some(Command::Watch { hook, to }) => {
             let hook = api::resolve(&hook)?;
             let deliverer = deliverer(to)?;
-            until_interrupted(watch::run(&hook, deliverer.as_ref(), None)).await
+            let recorded = api::list(&hook, 0, 1).await?;
+            let seen = recorded.first().map_or(0, |latest| latest.id);
+            output::note(&format!("Watching {}. Stop anytime: Ctrl+C", hook.name));
+            if seen > 0 {
+                output::note(&format!(
+                    "Skipping what arrived before now, up to request {seen}. Read it with hook requests, or send it with hook replay."
+                ));
+            }
+            until_interrupted(watch::run(&hook, deliverer.as_ref(), seen)).await
         }
         Some(Command::Replay { hook, ids, to }) => {
             deliver::replay(&api::resolve(&hook)?, ids, deliver::Target::parse(&to)?).await
@@ -192,7 +200,7 @@ async fn catch(name: Option<String>, to: Option<String>) -> Result<()> {
         name: created.name,
         credential: created.key,
     };
-    until_interrupted(watch::run(&hook, deliverer.as_ref(), Some(0))).await
+    until_interrupted(watch::run(&hook, deliverer.as_ref(), 0)).await
 }
 
 fn deliverer(to: Option<String>) -> Result<Option<deliver::Deliverer>> {

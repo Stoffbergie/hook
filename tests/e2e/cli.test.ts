@@ -107,9 +107,32 @@ test("hook watch picks up an existing hook and delivers only new webhooks", asyn
   try {
     await send(hook.name, "/after", { method: "POST", body: "after" });
     await printed(cli, /POST\s+200\s+\/after/);
+    assert.match(cli.output(), /Skipping what arrived before now, up to request 1\./);
     assert.deepEqual(
       local.received.map((request) => request.url),
       ["/after"]
+    );
+  } finally {
+    cli.stop();
+    await local.close();
+  }
+});
+
+test("hook watch delivers every request that arrives while it is starting", async () => {
+  const hook = await createHook();
+  await send(hook.name, "/1", { method: "POST" });
+  const local = await startLocal();
+  const watching = startWatching(["watch", hook.watch, "--to", String(local.port)]);
+  for (let id = 2; id <= 40; id += 1) await send(hook.name, `/${id}`, { method: "POST" });
+  const cli = await watching;
+  try {
+    await send(hook.name, "/41", { method: "POST" });
+    await printed(cli, /\/41 /);
+    const skipped = Number(cli.output().match(/up to request (\d+)\./)?.[1]);
+    const expected = Array.from({ length: 41 - skipped }, (_, index) => `/${skipped + 1 + index}`);
+    assert.deepEqual(
+      local.received.map((request) => request.url),
+      expected
     );
   } finally {
     cli.stop();

@@ -22,8 +22,8 @@ struct Event {
     request: Option<api::Summary>,
 }
 
-pub async fn run(hook: &api::Hook, deliverer: Option<&Deliverer>, from: Option<u64>) -> Result<()> {
-    let mut last = from;
+pub async fn run(hook: &api::Hook, deliverer: Option<&Deliverer>, seen: u64) -> Result<()> {
+    let mut last = seen;
     let mut delay = 1;
     loop {
         let started = Instant::now();
@@ -41,11 +41,7 @@ pub async fn run(hook: &api::Hook, deliverer: Option<&Deliverer>, from: Option<u
     }
 }
 
-async fn session(
-    hook: &api::Hook,
-    deliverer: Option<&Deliverer>,
-    last: &mut Option<u64>,
-) -> Result<()> {
+async fn session(hook: &api::Hook, deliverer: Option<&Deliverer>, last: &mut u64) -> Result<()> {
     let mut request = api::socket_url(&hook.name).into_client_request()?;
     request.headers_mut().insert(
         "Authorization",
@@ -58,22 +54,9 @@ async fn session(
         }
         Err(error) => return Err(error.into()),
     };
-    match *last {
-        Some(seen) => {
-            let missed = api::list(hook, seen, 100).await?;
-            for request in missed.iter().rev() {
-                arrived(hook, deliverer, last, request).await?;
-            }
-        }
-        None => {
-            *last = Some(
-                api::list(hook, 0, 1)
-                    .await?
-                    .first()
-                    .map_or(0, |latest| latest.id),
-            );
-            output::note(&format!("Watching {}. Stop anytime: Ctrl+C", hook.name));
-        }
+    let missed = api::list(hook, *last, 100).await?;
+    for request in missed.iter().rev() {
+        arrived(hook, deliverer, last, request).await?;
     }
     let mut ping =
         tokio::time::interval_at(tokio::time::Instant::now() + PING_INTERVAL, PING_INTERVAL);
@@ -115,10 +98,10 @@ async fn session(
 async fn arrived(
     hook: &api::Hook,
     deliverer: Option<&Deliverer>,
-    last: &mut Option<u64>,
+    last: &mut u64,
     request: &api::Summary,
 ) -> Result<()> {
-    if last.is_some_and(|seen| request.id <= seen) {
+    if request.id <= *last {
         return Ok(());
     }
     match deliverer {
@@ -133,6 +116,6 @@ async fn arrived(
             &output::size(request.size),
         )?,
     }
-    *last = Some(request.id);
+    *last = request.id;
     Ok(())
 }
