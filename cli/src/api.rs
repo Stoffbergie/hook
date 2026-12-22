@@ -1,7 +1,8 @@
 use crate::config;
 use anyhow::{bail, Context, Result};
+use base64::Engine;
 use reqwest::{Client, RequestBuilder, Response};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -19,20 +20,35 @@ pub struct Created {
 #[derive(Deserialize)]
 pub struct Summary {
     pub id: u64,
+    pub at: String,
     pub method: String,
     pub path: String,
     pub size: u64,
+    #[serde(default)]
+    pub truncated: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detail {
+    pub id: u64,
+    pub at: String,
     pub method: String,
     pub path: String,
+    pub size: u64,
     pub headers: std::collections::BTreeMap<String, String>,
     pub truncated: bool,
     pub body: String,
     pub body_encoding: String,
+}
+
+impl Detail {
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        if self.body_encoding == "base64" {
+            return Ok(base64::engine::general_purpose::STANDARD.decode(&self.body)?);
+        }
+        Ok(self.body.clone().into_bytes())
+    }
 }
 
 pub struct Hook {
@@ -101,11 +117,25 @@ pub async fn list(hook: &Hook, after: u64, limit: usize) -> Result<Vec<Summary>>
     Ok(checked(request).await?.json().await?)
 }
 
+pub async fn list_with_bodies(hook: &Hook) -> Result<Vec<Detail>> {
+    let request = client()?
+        .get(format!("{}/{}/requests?bodies=true", base_url(), hook.name))
+        .bearer_auth(&hook.credential);
+    Ok(checked(request).await?.json().await?)
+}
+
 pub async fn detail(hook: &Hook, id: u64) -> Result<Detail> {
     let request = client()?
         .get(format!("{}/{}/requests/{id}", base_url(), hook.name))
         .bearer_auth(&hook.credential);
     Ok(checked(request).await?.json().await?)
+}
+
+pub async fn latest(hook: &Hook) -> Result<u64> {
+    match list(hook, 0, 1).await?.first() {
+        Some(latest) => Ok(latest.id),
+        None => bail!("{} has not received any requests yet", hook.name),
+    }
 }
 
 pub async fn delete(hook: &Hook) -> Result<()> {

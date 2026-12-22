@@ -18,9 +18,12 @@ export type Reply = { status: number; headers: IncomingHttpHeaders; text: string
 export type Summary = { id: number; method: string; path: string; size: number };
 export type Detail = Summary & { headers: Record<string, string>; body: string; bodyEncoding: string; truncated: boolean };
 
+let createdHooks = 0;
+
 export async function createHook(options: { token?: string; name?: string } = {}): Promise<Created> {
   const query = options.name ? `?name=${options.name}` : "";
-  const headers: Record<string, string> = { Accept: "application/json" };
+  createdHooks += 1;
+  const headers: Record<string, string> = { Accept: "application/json", "CF-Connecting-IP": `192.0.2.${createdHooks}` };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   const response = await fetch(`${baseUrl}/${query}`, { method: "POST", headers });
   if (response.status !== 201) throw new Error(`create failed: ${response.status} ${await response.text()}`);
@@ -59,7 +62,7 @@ export async function detail(name: string, credential: string, id: number): Prom
 
 export type Cli = { process: ChildProcess; output: () => string; stop: () => void };
 
-function spawnCli(args: string[], options: { token?: string; home?: string }): Cli {
+export function spawnCli(args: string[], options: { token?: string; home?: string } = {}): Cli {
   const home = options.home ?? newHome();
   const env: Record<string, string> = { ...(process.env as Record<string, string>), HOOK_URL: baseUrl, HOME: home, XDG_CONFIG_HOME: home, NO_COLOR: "1" };
   if (options.token) env.HOOK_TOKEN = options.token;
