@@ -5,7 +5,7 @@ import type { Hook, HookMeta, RequestSummary } from "./hook";
 import type { Env } from "./env";
 import { installScript } from "./install";
 import { randomName, validName } from "./names";
-import { homePage, homeText, notFoundPage, viewerPage } from "./pages";
+import { guideText, homePage, notFoundPage, viewerPage } from "./pages";
 
 type AppContext = Context<{ Bindings: Env }>;
 type Access = { meta: HookMeta; stub: DurableObjectStub<Hook> } | { response: Response };
@@ -25,8 +25,10 @@ app.onError((error) => {
 app.get("/", (c) => {
   const origin = new URL(c.req.url).origin;
   if (wantsHtml(c.req.raw.headers)) return c.html(homePage(origin, c.env.HOOK_DOMAIN));
-  return text(homeText(origin, c.env.HOOK_DOMAIN));
+  return text(guideText(origin, c.env.HOOK_DOMAIN));
 });
+
+app.get("/llms.txt", (c) => text(guideText(new URL(c.req.url).origin, c.env.HOOK_DOMAIN)));
 
 app.get("/install.sh", () => text(installScript));
 
@@ -193,7 +195,9 @@ function hookUrl(name: string, domain: string): string {
 
 function wantsHtml(headers: Headers): boolean {
   const crawler = /WhatsApp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|Googlebot|bingbot/i;
-  return (headers.get("accept") ?? "").includes("text/html") || crawler.test(headers.get("user-agent") ?? "");
+  const accept = headers.get("accept") ?? "";
+  if (accept.includes("text/markdown")) return false;
+  return accept.includes("text/html") || crawler.test(headers.get("user-agent") ?? "");
 }
 
 function tooMany(): Response {
