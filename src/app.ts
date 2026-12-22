@@ -82,7 +82,7 @@ app.get("/:name/requests", async (c) => {
   const access = await authorize(c);
   if ("response" in access) return access.response;
   const after = Number.parseInt(c.req.query("after") ?? "0", 10) || 0;
-  const limit = Math.min(Math.max(Number.parseInt(c.req.query("limit") ?? "50", 10) || 50, 1), 100);
+  const limit = Math.min(Math.max(Number.parseInt(c.req.query("limit") ?? "100", 10) || 100, 1), 100);
   return Response.json(await access.stub.list(after, limit));
 });
 
