@@ -126,6 +126,7 @@ async fn arrived(
             deliverer.send(hook, request.id).await?;
         }
         None => output::request(
+            request.id,
             &request.method,
             &request.path,
             "",

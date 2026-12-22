@@ -34,11 +34,20 @@ pub fn reader_left(error: &anyhow::Error) -> bool {
         .is_some_and(|error| error.kind() == std::io::ErrorKind::BrokenPipe)
 }
 
-pub fn request(method: &str, path: &str, status: &str, detail: &str) -> std::io::Result<()> {
+pub fn request(
+    id: u64,
+    method: &str,
+    path: &str,
+    status: &str,
+    detail: &str,
+) -> std::io::Result<()> {
     if status.is_empty() {
-        line(&format!("{method:<7} {path} {}", dim(detail)))
+        line(&format!("{id:<4} {method:<7} {path} {}", dim(detail)))
     } else {
-        line(&format!("{method:<7} {status:<4} {path} {}", dim(detail)))
+        line(&format!(
+            "{id:<4} {method:<7} {status:<4} {path} {}",
+            dim(detail)
+        ))
     }
 }
 

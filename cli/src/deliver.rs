@@ -82,12 +82,12 @@ impl Deliverer {
             Ok(response) => {
                 let status = response.status();
                 let took = output::duration(started.elapsed());
-                output::request(&detail.method, &detail.path, status.as_str(), &took)?;
+                output::request(id, &detail.method, &detail.path, status.as_str(), &took)?;
                 Ok(true)
             }
             Err(_) => {
                 let reason = format!("nothing answered on {}", self.target.display());
-                output::request(&detail.method, &detail.path, "-", &reason)?;
+                output::request(id, &detail.method, &detail.path, "-", &reason)?;
                 Ok(false)
             }
         }
