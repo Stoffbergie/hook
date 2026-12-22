@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "vite-plus/test";
 import { WebSocket } from "ws";
-import { baseUrl, createHook, detail, hookDomain, ownerToken, requests, send, textOf, uniqueName, waitFor } from "../helpers/hook";
+import { baseUrl, createHook, detail, hookDomain, ownerToken, requests, roomInRateLimitMinute, send, textOf, uniqueName, waitFor } from "../helpers/hook";
 
 test("anyone can create a URL that records webhooks and read them back with its key", async () => {
   const hook = await createHook();
@@ -71,6 +71,7 @@ test("deleting a hook removes the URL and what it recorded", async () => {
 });
 
 test("creating too many hooks from one address is refused", async () => {
+  await roomInRateLimitMinute();
   const statuses: number[] = [];
   for (let index = 0; index < 35; index += 1) {
     statuses.push((await fetch(baseUrl, { method: "POST", headers: { "cf-connecting-ip": "203.0.113.7" } })).status);
@@ -89,6 +90,7 @@ test("a hook URL with a trailing dot records like the plain one", async () => {
 });
 
 test("creating hooks is rate limited per IPv6 /64, not per address", async () => {
+  await roomInRateLimitMinute();
   const network = Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16)).join(":");
   const statuses: number[] = [];
   for (let attempt = 0; attempt < 31; attempt += 1) {
