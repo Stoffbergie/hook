@@ -1,5 +1,6 @@
 use anyhow::{bail, Result};
 use clap::{Parser, Subcommand};
+use std::io::IsTerminal;
 
 mod api;
 mod config;
@@ -191,10 +192,14 @@ async fn catch(name: Option<String>, to: Option<String>) -> Result<()> {
         Some(deliverer) => output::line(&format!("{} → {}", created.url, deliverer.target()))?,
         None => output::line(&created.url)?,
     }
-    output::note(&format!(
-        "Requests appear below. Watch in a browser: {}",
-        created.watch
-    ));
+    if std::io::stderr().is_terminal() {
+        output::note(&format!(
+            "Requests appear below. Watch in a browser: {}",
+            created.watch
+        ));
+    } else {
+        output::note("Requests appear below.");
+    }
     output::note("Stop anytime: Ctrl+C. The URL keeps catching for 7 days.");
     let hook = api::Hook {
         name: created.name,
