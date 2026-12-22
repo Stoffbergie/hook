@@ -3,6 +3,7 @@ import { HonoBase as Hono } from "hono/hono-base";
 import { TrieRouter } from "hono/router/trie-router";
 import type { Hook, HookMeta, RequestSummary } from "./hook";
 import type { Env } from "./env";
+import { installScript } from "./install";
 import { randomName, validName } from "./names";
 import { homePage, homeText, notFoundPage, viewerPage } from "./pages";
 
@@ -26,6 +27,8 @@ app.get("/", (c) => {
   if (wantsHtml(c.req.raw.headers)) return c.html(homePage(origin, c.env.HOOK_DOMAIN));
   return text(homeText(origin, c.env.HOOK_DOMAIN));
 });
+
+app.get("/install.sh", () => text(installScript));
 
 app.get("/robots.txt", (c) => text(`User-agent: *\nAllow: /\nSitemap: ${new URL(c.req.url).origin}/sitemap.xml\n`));
 
