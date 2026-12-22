@@ -2,7 +2,24 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "vite-plus/test";
-import { baseUrl, createHook, detail, freePort, newHome, ownerToken, printed, requests, runCli, send, spawnCli, startCatching, startLocal, startWatching, uniqueName } from "../helpers/hook";
+import {
+  baseUrl,
+  createHook,
+  detail,
+  freePort,
+  newHome,
+  ownerToken,
+  printed,
+  requests,
+  runCli,
+  send,
+  spawnCli,
+  startCatching,
+  startLocal,
+  startUnreliableHook,
+  startWatching,
+  uniqueName
+} from "../helpers/hook";
 
 test("hook on its own gives a URL and prints each request as it arrives", async () => {
   const cli = await startCatching([]);
@@ -161,30 +178,6 @@ test("choosing a name without the owner token is refused with a hint", async () 
   assert.match(result.output, /owner token/);
 });
 
-test("one request is readable at /<name>/<id> as well as /<name>/requests/<id>", async () => {
-  const hook = await createHook();
-  await send(hook.name, "/pay", { method: "POST", body: "{}" });
-  const headers = { Authorization: `Bearer ${hook.key}` };
-  const short = await fetch(`${baseUrl}/${hook.name}/1`, { headers });
-  assert.deepEqual(await short.json(), await detail(hook.name, hook.key, 1));
-  assert.equal((await fetch(`${baseUrl}/${hook.name}/1`)).status, 401);
-});
-
-test("hook --to stops once nothing reads its output, and does not deliver twice", async () => {
-  const local = await startLocal();
-  const cli = await startCatching(["--to", String(local.port)]);
-  try {
-    const exited = new Promise((resolve) => cli.process.on("exit", resolve));
-    cli.process.stdout?.destroy();
-    await send(cli.name, "/once", { method: "POST", body: "{}" });
-    assert.equal(await exited, 0);
-    assert.equal(local.received.length, 1);
-  } finally {
-    cli.stop();
-    await local.close();
-  }
-});
-
 test("hook requests and hook show read back what a hook recorded", async () => {
   const hook = await createHook();
   await send(hook.name, "/first", { method: "POST", headers: { "x-order": "1" }, body: " exact\r\n" });
@@ -218,6 +211,15 @@ test("hook requests and hook show read back what a hook recorded", async () => {
   assert.doesNotMatch(cut.output(), /Broken pipe/);
 });
 
+test("one request is readable at /<name>/<id> as well as /<name>/requests/<id>", async () => {
+  const hook = await createHook();
+  await send(hook.name, "/pay", { method: "POST", body: "{}" });
+  const headers = { Authorization: `Bearer ${hook.key}` };
+  const short = await fetch(`${baseUrl}/${hook.name}/1`, { headers });
+  assert.deepEqual(await short.json(), await detail(hook.name, hook.key, 1));
+  assert.equal((await fetch(`${baseUrl}/${hook.name}/1`)).status, 401);
+});
+
 test("hook new gives a URL and exits, and the hook keeps recording", async () => {
   const home = newHome();
   const created = await runCli(["new"], { home });
@@ -227,12 +229,34 @@ test("hook new gives a URL and exits, and the hook keeps recording", async () =>
   assert.match((await runCli(["requests", name], { home })).output, /POST\s+\/later/);
 });
 
-test("hooks created at the same time are all remembered", async () => {
-  const home = newHome();
-  const created = await Promise.all(Array.from({ length: 4 }, () => runCli(["new"], { home })));
-  const urls = created.map((result) => result.output.split("\n")[0]);
-  const listed = (await runCli(["ls"], { home })).output;
-  for (const url of urls) assert.ok(listed.includes(url), `${url} missing from:\n${listed}`);
+test("hook wait prints the id of the request a script needs, or fails in time", async () => {
+  const hook = await createHook();
+  await send(hook.name, "/build/started", { method: "POST" });
+  const waiting = runCli(["wait", hook.watch, "--path", "/build/finished", "--timeout", "20"]);
+  await send(hook.name, "/build/finished?attempt=1", { method: "POST", body: "{}" });
+  assert.deepEqual(await waiting, { code: 0, output: "2\n" });
+
+  const missed = await runCli(["wait", hook.watch, "--path", "/never", "--timeout", "1"]);
+  assert.equal(missed.code, 1);
+  assert.match(missed.output, /nothing arrived at \/never within 1s/);
+});
+
+test("hook wait keeps waiting while hook is unreachable, and says so if it never recovers", async () => {
+  const created = await createHook();
+  await send(created.name, "/done", { method: "POST" });
+  const recovering = await startUnreliableHook(2);
+  const down = await startUnreliableHook(Infinity);
+  try {
+    assert.deepEqual(await runCli(["wait", created.watch, "--path", "/done", "--timeout", "15"], { url: recovering.url }), { code: 0, output: "1\n" });
+    const missed = await runCli(["wait", created.watch, "--timeout", "3"], { url: down.url });
+    assert.deepEqual(missed, { code: 1, output: "hook: gave up after 3s: Too many requests. Try again in a minute. (429)\n" });
+    const refused = await runCli(["wait", `${created.name}#wrong`, "--timeout", "15"]);
+    assert.equal(refused.code, 1);
+    assert.match(refused.output, /\(401\)/);
+  } finally {
+    await recovering.close();
+    await down.close();
+  }
 });
 
 test("hook rm deletes several hooks and clears one that is already gone from the server", async () => {
@@ -246,4 +270,27 @@ test("hook rm deletes several hooks and clears one that is already gone from the
   assert.equal(removed.code, 0, removed.output);
   assert.equal(removed.output, `${gone} was already gone\ndeleted ${live}\n`);
   assert.equal((await runCli(["ls"], { home })).output, "");
+});
+
+test("hooks created at the same time are all remembered", async () => {
+  const home = newHome();
+  const created = await Promise.all(Array.from({ length: 4 }, () => runCli(["new"], { home })));
+  const urls = created.map((result) => result.output.split("\n")[0]);
+  const listed = (await runCli(["ls"], { home })).output;
+  for (const url of urls) assert.ok(listed.includes(url), `${url} missing from:\n${listed}`);
+});
+
+test("hook --to stops once nothing reads its output, and does not deliver twice", async () => {
+  const local = await startLocal();
+  const cli = await startCatching(["--to", String(local.port)]);
+  try {
+    const exited = new Promise((resolve) => cli.process.on("exit", resolve));
+    cli.process.stdout?.destroy();
+    await send(cli.name, "/once", { method: "POST", body: "{}" });
+    assert.equal(await exited, 0);
+    assert.equal(local.received.length, 1);
+  } finally {
+    cli.stop();
+    await local.close();
+  }
 });
