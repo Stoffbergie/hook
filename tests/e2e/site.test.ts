@@ -20,6 +20,12 @@ test("browsers get the homepage and curl gets usage text", async () => {
   assert.equal(await (await fetch(`${baseUrl}/llms.txt`, { headers: { Accept: "text/html" } })).text(), text);
 });
 
+test("a page for a name nobody hooked says so and links the guide", async () => {
+  const page = await fetch(`${baseUrl}/docs`, { headers: { Accept: "text/html" } });
+  assert.equal(page.status, 404);
+  assert.match(await page.text(), /Nothing is hooked here\. <a href="\/llms\.txt">/);
+});
+
 test("a hook's watch link opens a live viewer page", async () => {
   const hook = await createHook();
   const page = await fetch(`${baseUrl}/${hook.name}`, { headers: { Accept: "text/html" } });

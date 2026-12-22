@@ -45,7 +45,7 @@ app.post("/", async (c) => {
   if (!(await allowed(c, c.env.CREATES))) return tooMany();
   const owner = isOwner(c, credential(c));
   const requested = c.req.query("name");
-  if (requested !== undefined && !owner) return text("Choosing a name needs the owner token\n", 403);
+  if (requested !== undefined && !owner) return text("Choosing a name needs the owner token. Leave out ?name= to get a random one.\n", 403);
   if (requested !== undefined && !validName(requested)) return text("Names use 1-32 lowercase letters, digits and dashes\n", 400);
 
   for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -59,8 +59,10 @@ app.post("/", async (c) => {
 
 app.get("/:name", async (c) => {
   if (wantsHtml(c.req.raw.headers) && !c.req.header("authorization")) {
+    if (!(await allowed(c, c.env.LOOKUPS))) return tooMany();
     const name = c.req.param("name");
-    if (!validName(name)) return c.html(notFoundPage(), 404);
+    const exists = validName(name) && (await c.env.HOOKS.getByName(name).meta());
+    if (!exists) return c.html(notFoundPage(), 404);
     return c.html(viewerPage(name, c.env.HOOK_DOMAIN));
   }
   const access = await authorize(c);
@@ -116,7 +118,7 @@ app.get("/:name/connect", async (c) => {
   return access.stub.fetch(new Request("https://hook.internal/connect", c.req.raw));
 });
 
-app.notFound((c) => (wantsHtml(c.req.raw.headers) ? c.html(notFoundPage(), 404) : text("Not found\n", 404)));
+app.notFound((c) => (wantsHtml(c.req.raw.headers) ? c.html(notFoundPage(), 404) : text(`Not found. How to use hook: ${guideUrl(c)}\n`, 404)));
 
 async function* requestsWithBodies(stub: DurableObjectStub<Hook>, summaries: RequestSummary[]): AsyncGenerator<string> {
   let separator = "";
@@ -133,12 +135,15 @@ async function* requestsWithBodies(stub: DurableObjectStub<Hook>, summaries: Req
 async function authorize(c: AppContext): Promise<Access> {
   if (!(await allowed(c, c.env.LOOKUPS))) return { response: tooMany() };
   const name = c.req.param("name") ?? "";
-  if (!validName(name)) return { response: text("No such hook\n", 404) };
+  const missing = () => text(`No such hook. Hooks expire 7 days after their last request. How to use hook: ${guideUrl(c)}\n`, 404);
+  if (!validName(name)) return { response: missing() };
   const stub = c.env.HOOKS.getByName(name);
   const meta = await stub.meta();
-  if (!meta) return { response: text("No such hook\n", 404) };
+  if (!meta) return { response: missing() };
   const key = credential(c);
-  if (!isOwner(c, key) && (!key || !same(key, meta.key))) return { response: text("This hook needs its key\n", 401) };
+  if (!isOwner(c, key) && (!key || !same(key, meta.key))) {
+    return { response: text(`This hook needs its key. Send it as Authorization: Bearer <key>. The key is the part after # in the watch link. How to use hook: ${guideUrl(c)}\n`, 401) };
+  }
   return { meta, stub };
 }
 
@@ -171,6 +176,10 @@ function same(a: string, b: string): boolean {
   const left = credentialEncoder.encode(a);
   const right = credentialEncoder.encode(b);
   return left.byteLength === right.byteLength && crypto.subtle.timingSafeEqual(left, right);
+}
+
+function guideUrl(c: AppContext): string {
+  return `${new URL(c.req.url).origin}/llms.txt`;
 }
 
 async function allowed(c: AppContext, limiter: RateLimit): Promise<boolean> {
