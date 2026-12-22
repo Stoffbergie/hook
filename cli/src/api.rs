@@ -1,7 +1,7 @@
 use crate::config;
 use anyhow::{bail, Context, Result};
 use base64::Engine;
-use reqwest::{Client, RequestBuilder, Response};
+use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::sync::OnceLock;
@@ -101,7 +101,7 @@ pub async fn create(name: Option<&str>, token: Option<&str>) -> Result<Created> 
     if let Some(token) = token {
         request = request.bearer_auth(token);
     }
-    let created: Created = checked(request).await?.json().await?;
+    let created: Created = checked(sent(request).await?).await?.json().await?;
     config::remember(&created.name, &created.url, &created.key)?;
     Ok(created)
 }
@@ -114,21 +114,21 @@ pub async fn list(hook: &Hook, after: u64, limit: usize) -> Result<Vec<Summary>>
             hook.name
         ))
         .bearer_auth(&hook.credential);
-    Ok(checked(request).await?.json().await?)
+    Ok(checked(sent(request).await?).await?.json().await?)
 }
 
 pub async fn list_with_bodies(hook: &Hook) -> Result<Vec<Detail>> {
     let request = client()?
         .get(format!("{}/{}/requests?bodies=true", base_url(), hook.name))
         .bearer_auth(&hook.credential);
-    Ok(checked(request).await?.json().await?)
+    Ok(checked(sent(request).await?).await?.json().await?)
 }
 
 pub async fn detail(hook: &Hook, id: u64) -> Result<Detail> {
     let request = client()?
         .get(format!("{}/{}/requests/{id}", base_url(), hook.name))
         .bearer_auth(&hook.credential);
-    Ok(checked(request).await?.json().await?)
+    Ok(checked(sent(request).await?).await?.json().await?)
 }
 
 pub async fn latest(hook: &Hook) -> Result<u64> {
@@ -138,12 +138,16 @@ pub async fn latest(hook: &Hook) -> Result<u64> {
     }
 }
 
-pub async fn delete(hook: &Hook) -> Result<()> {
+pub async fn delete(hook: &Hook) -> Result<bool> {
     let request = client()?
         .delete(format!("{}/{}", base_url(), hook.name))
         .bearer_auth(&hook.credential);
-    checked(request).await?;
-    Ok(())
+    let response = sent(request).await?;
+    if response.status() == StatusCode::NOT_FOUND {
+        return Ok(false);
+    }
+    checked(response).await?;
+    Ok(true)
 }
 
 pub fn resolve(input: &str) -> Result<Hook> {
@@ -176,8 +180,11 @@ pub fn resolve(input: &str) -> Result<Hook> {
     Ok(Hook { name, credential })
 }
 
-async fn checked(request: RequestBuilder) -> Result<Response> {
-    let response = request.send().await.context("could not reach hook")?;
+async fn sent(request: RequestBuilder) -> Result<Response> {
+    request.send().await.context("could not reach hook")
+}
+
+async fn checked(response: Response) -> Result<Response> {
     if response.status().is_success() {
         return Ok(response);
     }
