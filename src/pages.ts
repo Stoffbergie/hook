@@ -155,7 +155,7 @@ export function viewerPage(name: string, domain: string): string {
 }
 
 export function notFoundPage(): string {
-  return layout("Not found · hook", `<h1>Not found</h1>\n<p>Nothing is hooked here.</p>`, { description: "Nothing is hooked here." });
+  return layout("Not found · hook", `<h1>Not found</h1>\n<p>Nothing is hooked here. <a href="/llms.txt">How to use hook</a></p>`, { description: "Nothing is hooked here." });
 }
 
 const VIEWER_SCRIPT = `

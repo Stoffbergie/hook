@@ -3,7 +3,7 @@ import { request as httpRequest } from "node:http";
 import fc from "fast-check";
 import { test } from "vite-plus/test";
 import { WebSocket } from "ws";
-import { baseUrl, detail, hookDomain, requests, type Created } from "../helpers/hook";
+import { baseUrl, detail, hookDomain, ownerToken, requests, type Created } from "../helpers/hook";
 
 const serverPort = new URL(baseUrl).port;
 const runs = { numRuns: 20 };
@@ -102,10 +102,11 @@ function upgradeStatus(routePath: string, presented: string, usesProtocol: boole
 
 let createdHooks = 0;
 
-async function createHook(): Promise<Created> {
+async function createHook(name?: string): Promise<Created> {
   createdHooks += 1;
-  const address = `198.51.100.${createdHooks}`;
-  const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { Accept: "application/json", "CF-Connecting-IP": address } });
+  const headers: Record<string, string> = { Accept: "application/json", "CF-Connecting-IP": `198.51.100.${createdHooks}` };
+  if (name !== undefined) headers.Authorization = `Bearer ${ownerToken}`;
+  const response = await fetch(`${baseUrl}/${name === undefined ? "" : `?name=${name}`}`, { method: "POST", headers });
   if (response.status !== 201) throw new Error(`create failed: ${response.status} ${await response.text()}`);
   return (await response.json()) as Created;
 }
@@ -228,13 +229,14 @@ test("hook hosts only ever record, whatever the path or host spelling", async ()
   );
 });
 
-test("the viewer page only renders for valid names, and never lets other names into its script", async () => {
+test("the viewer page only renders for existing hooks, and never lets other names into its script", async () => {
   const reserved = ["www", "mail", "hook", "api", "admin", "smtp", "mx", "ftp"];
   const valid = fc.stringMatching(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/).filter((name) => !reserved.includes(name));
   const invalid = fc.string({ minLength: 1, maxLength: 40 }).filter((name) => !/^[a-z0-9-]*$/.test(name) && !name.includes("\\") && name !== "." && name !== "..");
   const invalidExamples = ["</script><script>alert(1)</script>", "$'", "$&", "</SCRIPT>", "<!--<script>", "UPPER", "a.b", "x".repeat(33)].map((name) => [name] as [string]);
   await fc.assert(
     fc.asyncProperty(valid, async (name) => {
+      await createHook(name);
       const response = await fetch(`${baseUrl}/${name}`, { headers: { Accept: "text/html" } });
       assert.equal(response.status, 200, name);
       assert.ok((await response.text()).includes(`const name = "${name}"`), name);
