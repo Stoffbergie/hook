@@ -14,11 +14,11 @@ export type RequestSummary = {
   method: string;
   path: string;
   size: number;
+  truncated: boolean;
 };
 
 export type RequestDetail = RequestSummary & {
   headers: Record<string, string>;
-  truncated: boolean;
   body: string;
   bodyEncoding: "utf8" | "base64";
 };
@@ -80,11 +80,11 @@ export class Hook extends DurableObject<Env> {
 
   async overview(): Promise<{ expiresAt: number | null; requests: RequestSummary[] }> {
     const expiresAt = await this.ctx.storage.getAlarm();
-    return { expiresAt, requests: this.list(0, 50) };
+    return { expiresAt, requests: this.list(0, keepRequests) };
   }
 
   list(after: number, limit: number): RequestSummary[] {
-    const rows = this.ctx.storage.sql.exec<Row>("SELECT id, at, method, path, size FROM requests WHERE id > ? ORDER BY id DESC LIMIT ?", after, limit).toArray();
+    const rows = this.ctx.storage.sql.exec<Row>("SELECT id, at, method, path, size, truncated FROM requests WHERE id > ? ORDER BY id DESC LIMIT ?", after, limit).toArray();
     return rows.map(summary);
   }
 
@@ -99,7 +99,7 @@ export class Hook extends DurableObject<Env> {
       body = new Uint8Array(row.body ?? new ArrayBuffer(0)).toBase64();
       bodyEncoding = "base64";
     }
-    return { ...summary(row), headers: JSON.parse(row.headers) as Record<string, string>, truncated: row.truncated === 1, body, bodyEncoding };
+    return { ...summary(row), headers: JSON.parse(row.headers) as Record<string, string>, body, bodyEncoding };
   }
 
   async remove(): Promise<void> {
@@ -158,7 +158,7 @@ export class Hook extends DurableObject<Env> {
       )
       .one().id;
     if (id > keepRequests) this.ctx.storage.sql.exec("DELETE FROM requests WHERE id <= ?", id - keepRequests);
-    this.broadcast({ t: "request", request: { id, at: new Date(at).toISOString(), method: request.method, path, size: captured.size } satisfies RequestSummary });
+    this.broadcast({ t: "request", request: { id, at: new Date(at).toISOString(), method: request.method, path, size: captured.size, truncated: captured.truncated } satisfies RequestSummary });
     return text("ok\n");
   }
 
@@ -213,7 +213,7 @@ async function capture(body: ReadableStream<Uint8Array> | null): Promise<{ body:
 }
 
 function summary(row: Row): RequestSummary {
-  return { id: row.id, at: new Date(row.at).toISOString(), method: row.method, path: row.path, size: row.size };
+  return { id: row.id, at: new Date(row.at).toISOString(), method: row.method, path: row.path, size: row.size, truncated: row.truncated === 1 };
 }
 
 function text(body: string, status = 200): Response {
