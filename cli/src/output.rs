@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -24,11 +24,21 @@ pub fn note(message: &str) {
     eprintln!("{}", dim(message));
 }
 
-pub fn request(method: &str, path: &str, status: &str, detail: &str) {
+pub fn line(text: &str) -> std::io::Result<()> {
+    writeln!(std::io::stdout(), "{text}")
+}
+
+pub fn reader_left(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|error| error.kind() == std::io::ErrorKind::BrokenPipe)
+}
+
+pub fn request(method: &str, path: &str, status: &str, detail: &str) -> std::io::Result<()> {
     if status.is_empty() {
-        println!("{method:<7} {path} {}", dim(detail));
+        line(&format!("{method:<7} {path} {}", dim(detail)))
     } else {
-        println!("{method:<7} {status:<4} {path} {}", dim(detail));
+        line(&format!("{method:<7} {status:<4} {path} {}", dim(detail)))
     }
 }
 

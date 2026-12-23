@@ -30,6 +30,7 @@ pub async fn run(hook: &api::Hook, deliverer: Option<&Deliverer>, from: Option<u
         match session(hook, deliverer, &mut last).await {
             Ok(()) => delay = 1,
             Err(error) if error.downcast_ref::<api::Refused>().is_some() => return Err(error),
+            Err(error) if output::reader_left(&error) => return Err(error),
             Err(error) => output::note(&format!("Disconnected: {error}")),
         }
         if started.elapsed() > Duration::from_secs(30) {
@@ -129,7 +130,7 @@ async fn arrived(
             &request.path,
             "",
             &output::size(request.size),
-        ),
+        )?,
     }
     *last = Some(request.id);
     Ok(())
