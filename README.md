@@ -36,7 +36,13 @@ Run one command, paste the URL into Stripe, GitHub or anything else that sends w
 brew install stoffbergie/tap/hook
 ```
 
-For direct [Linux downloads](https://github.com/Stoffbergie/hook/releases/latest), the GNU x86_64 and ARM64 archives require glibc 2.38 or newer. The `hook-x86_64-unknown-linux-musl.tar.gz` archive does not depend on glibc. No ARM64 musl archive is published.
+Without Homebrew, on macOS or Linux:
+
+```sh
+curl -fsSL https://hook.stoff.dev/install.sh | sh
+```
+
+It checks the download and installs to `~/.local/bin`, or to `HOOK_INSTALL_DIR` if you set it. For direct [Linux downloads](https://github.com/Stoffbergie/hook/releases/latest), the GNU x86_64 and ARM64 archives require glibc 2.38 or newer. The `hook-x86_64-unknown-linux-musl.tar.gz` archive does not depend on glibc. No ARM64 musl archive is published.
 
 ## Use
 
