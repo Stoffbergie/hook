@@ -28,9 +28,19 @@ pub fn load() -> Result<Config> {
     }
 }
 
-pub fn save(config: &Config) -> Result<()> {
+pub fn update(change: impl FnOnce(&mut Config)) -> Result<Config> {
     let path = path()?;
     std::fs::create_dir_all(path.parent().context("config directory is missing")?)?;
+    let lock = std::fs::File::create(path.with_extension("lock"))?;
+    lock.lock()?;
+    let mut config = load()?;
+    change(&mut config);
+    save(&config)?;
+    Ok(config)
+}
+
+fn save(config: &Config) -> Result<()> {
+    let path = path()?;
     let partial = path.with_extension("json.part");
     std::fs::write(&partial, serde_json::to_vec_pretty(config)?)?;
     #[cfg(unix)]
@@ -56,23 +66,23 @@ pub fn env_token() -> Option<String> {
 }
 
 pub fn remember(name: &str, url: &str, key: &str) -> Result<()> {
-    let mut config = load()?;
-    config.hooks.insert(
-        name.to_string(),
-        Saved {
-            url: url.to_string(),
-            key: key.to_string(),
-        },
-    );
-    save(&config)
+    let saved = Saved {
+        url: url.to_string(),
+        key: key.to_string(),
+    };
+    update(|config| {
+        config.hooks.insert(name.to_string(), saved);
+    })?;
+    Ok(())
 }
 
 pub fn edit(token: Option<String>) -> Result<()> {
-    let mut config = load()?;
-    if let Some(token) = token {
-        config.token = if token.is_empty() { None } else { Some(token) };
-        save(&config)?;
-    }
+    let config = match token {
+        Some(token) => update(|config| {
+            config.token = Some(token).filter(|token| !token.is_empty());
+        })?,
+        None => load()?,
+    };
     let shown = match &config.token {
         Some(token) if token.len() > 8 => format!("{}…", &token[..6]),
         Some(_) => "set".to_string(),

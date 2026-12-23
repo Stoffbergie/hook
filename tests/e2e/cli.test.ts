@@ -201,3 +201,11 @@ test("hook new gives a URL and exits, and the hook keeps recording", async () =>
   await send(name, "/later", { method: "POST", body: "{}" });
   assert.match((await runCli(["requests", name], { home })).output, /POST\s+\/later/);
 });
+
+test("hooks created at the same time are all remembered", async () => {
+  const home = newHome();
+  const created = await Promise.all(Array.from({ length: 4 }, () => runCli(["new"], { home })));
+  const urls = created.map((result) => result.output.split("\n")[0]);
+  const listed = (await runCli(["ls"], { home })).output;
+  for (const url of urls) assert.ok(listed.includes(url), `${url} missing from:\n${listed}`);
+});

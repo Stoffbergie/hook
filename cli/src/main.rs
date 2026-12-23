@@ -143,9 +143,9 @@ async fn run(cli: Cli) -> Result<()> {
         Some(Command::Rm { hook }) => {
             let hook = api::resolve(&hook)?;
             api::delete(&hook).await?;
-            let mut config = config::load()?;
-            config.hooks.remove(&hook.name);
-            config::save(&config)?;
+            config::update(|config| {
+                config.hooks.remove(&hook.name);
+            })?;
             output::line(&format!("deleted {}", hook.name))?;
             Ok(())
         }
