@@ -1,4 +1,6 @@
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "vite-plus/test";
 import { baseUrl, createHook, detail, freePort, newHome, ownerToken, printed, requests, runCli, send, spawnCli, startCatching, startLocal, startWatching, uniqueName } from "../helpers/hook";
 
@@ -208,4 +210,17 @@ test("hooks created at the same time are all remembered", async () => {
   const urls = created.map((result) => result.output.split("\n")[0]);
   const listed = (await runCli(["ls"], { home })).output;
   for (const url of urls) assert.ok(listed.includes(url), `${url} missing from:\n${listed}`);
+});
+
+test("hook rm deletes several hooks and clears one that is already gone from the server", async () => {
+  const home = newHome();
+  const create = async () => new URL((await runCli(["new"], { home })).output.split("\n")[0]).hostname.split(".")[0];
+  const [gone, live] = [await create(), await create()];
+  const { hooks } = JSON.parse(readFileSync(join(home, "hook/config.json"), "utf8")) as { hooks: Record<string, { key: string }> };
+  await fetch(`${baseUrl}/${gone}`, { method: "DELETE", headers: { Authorization: `Bearer ${hooks[gone].key}` } });
+
+  const removed = await runCli(["rm", gone, live], { home });
+  assert.equal(removed.code, 0, removed.output);
+  assert.equal(removed.output, `${gone} was already gone\ndeleted ${live}\n`);
+  assert.equal((await runCli(["ls"], { home })).output, "");
 });

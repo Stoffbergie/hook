@@ -77,12 +77,15 @@ enum Command {
         #[arg(long, help = "Local port or URL to send them to")]
         to: String,
     },
-    #[command(about = "List hooks created from this machine")]
+    #[command(about = "List hooks created from this machine", visible_alias = "list")]
     Ls,
-    #[command(about = "Delete a hook and everything it recorded")]
+    #[command(about = "Delete hooks and everything they recorded")]
     Rm {
-        #[arg(help = "Hook name, URL, or watch link ending in #key")]
-        hook: String,
+        #[arg(
+            required = true,
+            help = "Hook names, URLs, or watch links ending in #key"
+        )]
+        hooks: Vec<String>,
     },
     #[command(about = "Show or set the owner token")]
     Config {
@@ -140,18 +143,29 @@ async fn run(cli: Cli) -> Result<()> {
             }
             Ok(())
         }
-        Some(Command::Rm { hook }) => {
-            let hook = api::resolve(&hook)?;
-            api::delete(&hook).await?;
-            config::update(|config| {
-                config.hooks.remove(&hook.name);
-            })?;
-            output::line(&format!("deleted {}", hook.name))?;
+        Some(Command::Rm { hooks }) => {
+            for hook in hooks {
+                remove(&api::resolve(&hook)?).await?;
+            }
             Ok(())
         }
         Some(Command::Config { token }) => config::edit(token),
         None => catch(cli.name, cli.to).await,
     }
+}
+
+async fn remove(hook: &api::Hook) -> Result<()> {
+    let existed = api::delete(hook).await?;
+    config::update(|config| {
+        config.hooks.remove(&hook.name);
+    })?;
+    let outcome = if existed {
+        format!("deleted {}", hook.name)
+    } else {
+        format!("{} was already gone", hook.name)
+    };
+    output::line(&outcome).ok();
+    Ok(())
 }
 
 async fn create(name: Option<String>) -> Result<api::Created> {
