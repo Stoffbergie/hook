@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "vite-plus/test";
-import { createHook, detail, freePort, newHome, ownerToken, printed, requests, runCli, send, startCatching, startLocal, startWatching, uniqueName } from "../helpers/hook";
+import { baseUrl, createHook, detail, freePort, newHome, ownerToken, printed, requests, runCli, send, startCatching, startLocal, startWatching, uniqueName } from "../helpers/hook";
 
 test("hook on its own gives a URL and prints each request as it arrives", async () => {
   const cli = await startCatching([]);
@@ -134,4 +134,13 @@ test("choosing a name without the owner token is refused with a hint", async () 
   const result = await runCli(["--name", "mine"]);
   assert.equal(result.code, 1);
   assert.match(result.output, /owner token/);
+});
+
+test("one request is readable at /<name>/<id> as well as /<name>/requests/<id>", async () => {
+  const hook = await createHook();
+  await send(hook.name, "/pay", { method: "POST", body: "{}" });
+  const headers = { Authorization: `Bearer ${hook.key}` };
+  const short = await fetch(`${baseUrl}/${hook.name}/1`, { headers });
+  assert.deepEqual(await short.json(), await detail(hook.name, hook.key, 1));
+  assert.equal((await fetch(`${baseUrl}/${hook.name}/1`)).status, 401);
 });

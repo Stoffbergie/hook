@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { HonoBase as Hono } from "hono/hono-base";
 import { TrieRouter } from "hono/router/trie-router";
-import type { Hook, HookMeta } from "./hook";
+import type { Hook, HookMeta, RequestSummary } from "./hook";
 import type { Env } from "./env";
 import { randomName, validName } from "./names";
 import { homePage, homeText, notFoundPage, viewerPage } from "./pages";
@@ -83,10 +83,20 @@ app.get("/:name/requests", async (c) => {
   if ("response" in access) return access.response;
   const after = Number.parseInt(c.req.query("after") ?? "0", 10) || 0;
   const limit = Math.min(Math.max(Number.parseInt(c.req.query("limit") ?? "100", 10) || 100, 1), 100);
-  return Response.json(await access.stub.list(after, limit));
+  const summaries = await access.stub.list(after, limit);
+  if (c.req.query("bodies") !== "true") return Response.json(summaries);
+  const chunks = requestsWithBodies(access.stub, summaries);
+  const body = new ReadableStream<string>({
+    async pull(controller) {
+      const { done, value } = await chunks.next();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    }
+  }).pipeThrough(new TextEncoderStream());
+  return new Response(body, { headers: { "Content-Type": "application/json" } });
 });
 
-app.get("/:name/requests/:id", async (c) => {
+app.on("GET", ["/:name/requests/:id", "/:name/:id{[0-9]+}"], async (c) => {
   const access = await authorize(c);
   if ("response" in access) return access.response;
   const detail = await access.stub.detail(Number.parseInt(c.req.param("id"), 10) || 0);
@@ -102,6 +112,18 @@ app.get("/:name/connect", async (c) => {
 });
 
 app.notFound((c) => (wantsHtml(c.req.raw.headers) ? c.html(notFoundPage(), 404) : text("Not found\n", 404)));
+
+async function* requestsWithBodies(stub: DurableObjectStub<Hook>, summaries: RequestSummary[]): AsyncGenerator<string> {
+  let separator = "";
+  yield "[";
+  for (const { id } of summaries) {
+    const detail = await stub.detail(id);
+    if (!detail) continue;
+    yield separator + JSON.stringify(detail);
+    separator = ",";
+  }
+  yield "]";
+}
 
 async function authorize(c: AppContext): Promise<Access> {
   if (!(await allowed(c, c.env.LOOKUPS))) return { response: tooMany() };
