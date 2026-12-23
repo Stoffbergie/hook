@@ -14,7 +14,7 @@ mod watch;
     version,
     about = "Capture, inspect and replay webhooks to localhost.",
     args_conflicts_with_subcommands = true,
-    after_help = "Examples:\n  hook                               Get a URL and print requests as they arrive\n  hook --to 3000                     Also send each request to localhost:3000\n  hook requests k3m9xq2a             List what a hook has recorded\n  hook show k3m9xq2a 2 --body        Print the exact body of request 2\n  hook --name stripe --to 3000       Use a fixed URL like stripe.hook.stoff.dev\n  hook replay stripe --to 3000       Send the latest request again\n  hook watch stripe --to 3000        Pick up a hook created earlier\n  hook config --token <token>        Save the owner token needed for fixed names\n\nSet HOOK_URL to use another server and HOOK_TOKEN to pass the token directly."
+    after_help = "Examples:\n  hook                               Get a URL and print requests as they arrive\n  hook --to 3000                     Also send each request to localhost:3000\n  hook new                           Get a URL and exit, for scripts\n  hook requests k3m9xq2a             List what a hook has recorded\n  hook show k3m9xq2a 2 --body        Print the exact body of request 2\n  hook --name stripe --to 3000       Use a fixed URL like stripe.hook.stoff.dev\n  hook new --name stripe             Get that fixed URL and exit\n  hook replay stripe --to 3000       Send the latest request again\n  hook watch stripe --to 3000        Pick up a hook created earlier\n  hook config --token <token>        Save the owner token needed for fixed names\n\nSet HOOK_URL to use another server and HOOK_TOKEN to pass the token directly."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -29,6 +29,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "Print only a new URL on stdout and exit; the hook keeps recording")]
+    New {
+        #[arg(short, long, help = "Fixed name for the URL; needs the owner token")]
+        name: Option<String>,
+    },
     #[command(about = "Print requests to an existing hook as they arrive")]
     Watch {
         #[arg(help = "Hook name, URL, or watch link ending in #key")]
@@ -103,6 +108,15 @@ async fn execute(cli: Cli) {
 
 async fn run(cli: Cli) -> Result<()> {
     match cli.command {
+        Some(Command::New { name }) => {
+            let created = create(name).await?;
+            output::line(&created.url)?;
+            output::note(&format!(
+                "Recording for 7 days. See what arrived: hook requests {}",
+                created.name
+            ));
+            Ok(())
+        }
         Some(Command::Watch { hook, to }) => {
             let hook = api::resolve(&hook)?;
             let deliverer = deliverer(to)?;
@@ -140,13 +154,17 @@ async fn run(cli: Cli) -> Result<()> {
     }
 }
 
-async fn catch(name: Option<String>, to: Option<String>) -> Result<()> {
+async fn create(name: Option<String>) -> Result<api::Created> {
     let token = config::token()?;
     if name.is_some() && token.is_none() {
         bail!("choosing a name needs the owner token; set it with hook config --token <token>");
     }
+    api::create(name.as_deref(), token.as_deref()).await
+}
+
+async fn catch(name: Option<String>, to: Option<String>) -> Result<()> {
     let deliverer = deliverer(to)?;
-    let created = api::create(name.as_deref(), token.as_deref()).await?;
+    let created = create(name).await?;
     match &deliverer {
         Some(deliverer) => output::line(&format!("{} → {}", created.url, deliverer.target()))?,
         None => output::line(&created.url)?,

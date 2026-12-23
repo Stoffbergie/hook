@@ -192,3 +192,12 @@ test("hook requests and hook show read back what a hook recorded", async () => {
   assert.equal(await new Promise((resolve) => cut.process.on("exit", resolve)), 0);
   assert.doesNotMatch(cut.output(), /Broken pipe/);
 });
+
+test("hook new gives a URL and exits, and the hook keeps recording", async () => {
+  const home = newHome();
+  const created = await runCli(["new"], { home });
+  assert.equal(created.code, 0, created.output);
+  const name = new URL(created.output.split("\n")[0]).hostname.split(".")[0];
+  await send(name, "/later", { method: "POST", body: "{}" });
+  assert.match((await runCli(["requests", name], { home })).output, /POST\s+\/later/);
+});
