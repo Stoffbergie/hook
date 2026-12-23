@@ -46,14 +46,21 @@ It checks the download and installs to `~/.local/bin`, or to `HOOK_INSTALL_DIR` 
 
 ## Use
 
-| Do this                        | With                           |
-| ------------------------------ | ------------------------------ |
-| Get a URL and watch it         | `hook`                         |
-| Also deliver to localhost:3000 | `hook --to 3000`               |
-| Replay the latest request      | `hook replay stripe --to 3000` |
-| Pick up a hook created earlier | `hook watch stripe --to 3000`  |
-| Keep the same URL every time   | `hook --name stripe`           |
-| List and delete hooks          | `hook ls`, `hook rm stripe`    |
+| Do this                        | With                                 |
+| ------------------------------ | ------------------------------------ |
+| Get a URL and watch it         | `hook`                               |
+| Get a URL and exit             | `hook new`                           |
+| Also deliver to localhost:3000 | `hook --to 3000`                     |
+| List what a hook recorded      | `hook requests stripe`               |
+| Read one request               | `hook show stripe 12`                |
+| Wait for a request in a script | `hook wait stripe --path /paid`      |
+| Replay the latest request      | `hook replay stripe --to 3000`       |
+| Replay chosen requests         | `hook replay stripe 12 15 --to 3000` |
+| Pick up a hook created earlier | `hook watch stripe --to 3000`        |
+| Keep the same URL every time   | `hook --name stripe`                 |
+| List and delete hooks          | `hook ls`, `hook rm stripe`          |
+
+For scripts, `hook requests stripe --json` prints every request with its headers and body, and `hook show stripe 12 --body` prints only the exact body bytes.
 
 Fixed names need the owner token, set once with `hook config --token <token>`.
 
@@ -62,10 +69,10 @@ Fixed names need the owner token, set once with `hook config --token <token>`.
 
 <br>
 
-Create a URL. The response has the URL, an `X-Hook-Key` header and an `X-Hook-Watch` link:
+Create a URL. The response is `{name, url, key, watch, owned}`:
 
 ```sh
-curl -i -X POST https://hook.stoff.dev
+curl -X POST -H 'Accept: application/json' https://hook.stoff.dev
 ```
 
 Send it anything. It records the request and replies `ok`:
@@ -74,7 +81,7 @@ Send it anything. It records the request and replies `ok`:
 curl https://<name>.hook.stoff.dev/stripe -d '{"paid":true}'
 ```
 
-Read what arrived, as JSON:
+Read what arrived:
 
 ```sh
 curl -H 'Authorization: Bearer <key>' https://hook.stoff.dev/<name>
@@ -87,7 +94,7 @@ Delete it:
 curl -X DELETE -H 'Authorization: Bearer <key>' https://hook.stoff.dev/<name>
 ```
 
-Add `-H 'Accept: application/json'` when creating to get JSON back. Errors are plain text: 401 missing key, 403 owner only, 404 unknown hook, 429 too many requests. `curl https://hook.stoff.dev` prints the full usage.
+The full guide, with every response format and limit, is at [hook.stoff.dev/llms.txt](https://hook.stoff.dev/llms.txt). Plain `curl https://hook.stoff.dev` prints the same text.
 
 </details>
 
