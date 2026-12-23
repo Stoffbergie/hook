@@ -1,6 +1,5 @@
 use crate::{api, output};
 use anyhow::Result;
-use base64::Engine;
 use std::time::Instant;
 
 const SKIPPED: [&str; 6] = [
@@ -63,11 +62,7 @@ impl Deliverer {
                 "request {id} was larger than 1 MB; only the first 1 MB is sent"
             ));
         }
-        let body = if detail.body_encoding == "base64" {
-            base64::engine::general_purpose::STANDARD.decode(detail.body)?
-        } else {
-            detail.body.into_bytes()
-        };
+        let body = detail.bytes()?;
         let method = reqwest::Method::from_bytes(detail.method.as_bytes())?;
         let mut request = self
             .client
@@ -96,10 +91,7 @@ impl Deliverer {
 
 pub async fn replay(hook: &api::Hook, ids: Vec<u64>, target: Target) -> Result<()> {
     let ids = if ids.is_empty() {
-        match api::list(hook, 0, 1).await?.first() {
-            Some(latest) => vec![latest.id],
-            None => anyhow::bail!("{} has not received any requests to replay yet", hook.name),
-        }
+        vec![api::latest(hook).await?]
     } else {
         ids
     };

@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "vite-plus/test";
-import { baseUrl, createHook, detail, freePort, newHome, ownerToken, printed, requests, runCli, send, startCatching, startLocal, startWatching, uniqueName } from "../helpers/hook";
+import { baseUrl, createHook, detail, freePort, newHome, ownerToken, printed, requests, runCli, send, spawnCli, startCatching, startLocal, startWatching, uniqueName } from "../helpers/hook";
 
 test("hook on its own gives a URL and prints each request as it arrives", async () => {
   const cli = await startCatching([]);
@@ -158,4 +158,37 @@ test("hook --to stops once nothing reads its output, and does not deliver twice"
     cli.stop();
     await local.close();
   }
+});
+
+test("hook requests and hook show read back what a hook recorded", async () => {
+  const hook = await createHook();
+  await send(hook.name, "/first", { method: "POST", headers: { "x-order": "1" }, body: " exact\r\n" });
+  await send(hook.name, "/second", { method: "PUT", body: "two" });
+
+  const listed = await runCli(["requests", hook.watch]);
+  assert.match(listed.output, /^1\s+POST\s+\/first 8 B .*\n2\s+PUT\s+\/second 3 B /);
+
+  const exported = JSON.parse((await runCli(["requests", hook.watch, "--json"])).output) as { path: string; body: string }[];
+  assert.deepEqual(
+    exported.map((request) => [request.path, request.body]),
+    [
+      ["/first", " exact\r\n"],
+      ["/second", "two"]
+    ]
+  );
+
+  const quiet = await createHook();
+  assert.equal((await runCli(["requests", quiet.watch, "--json"])).output, "[]\n");
+
+  assert.match((await runCli(["show", hook.watch, "1"])).output, /^POST \/first\n[\s\S]*x-order: 1\n[\s\S]*\n exact\r\n$/);
+  assert.equal((await runCli(["show", hook.watch, "1", "--body"])).output, " exact\r\n");
+  assert.equal((await runCli(["show", hook.watch, "--body"])).output, "two");
+
+  await send(hook.name, "/large", { method: "POST", body: "x".repeat(1_500_000) });
+  assert.match((await runCli(["requests", hook.watch])).output, /^3\s+POST\s+\/large 1\.4 MB \(first 1 MB kept\) /m);
+
+  const cut = spawnCli(["show", hook.watch, "3"]);
+  cut.process.stdout?.once("data", () => cut.process.stdout?.destroy());
+  assert.equal(await new Promise((resolve) => cut.process.on("exit", resolve)), 0);
+  assert.doesNotMatch(cut.output(), /Broken pipe/);
 });

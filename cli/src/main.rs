@@ -4,6 +4,7 @@ use clap::{Parser, Subcommand};
 mod api;
 mod config;
 mod deliver;
+mod inspect;
 mod output;
 mod watch;
 
@@ -13,7 +14,7 @@ mod watch;
     version,
     about = "Capture, inspect and replay webhooks to localhost.",
     args_conflicts_with_subcommands = true,
-    after_help = "Examples:\n  hook                               Get a URL and print requests as they arrive\n  hook --to 3000                     Also send each request to localhost:3000\n  hook --name stripe --to 3000       Use a fixed URL like stripe.hook.stoff.dev\n  hook replay stripe --to 3000       Send the latest request again\n  hook watch stripe --to 3000        Pick up a hook created earlier\n  hook config --token <token>        Save the owner token needed for fixed names\n\nSet HOOK_URL to use another server and HOOK_TOKEN to pass the token directly."
+    after_help = "Examples:\n  hook                               Get a URL and print requests as they arrive\n  hook --to 3000                     Also send each request to localhost:3000\n  hook requests k3m9xq2a             List what a hook has recorded\n  hook show k3m9xq2a 2 --body        Print the exact body of request 2\n  hook --name stripe --to 3000       Use a fixed URL like stripe.hook.stoff.dev\n  hook replay stripe --to 3000       Send the latest request again\n  hook watch stripe --to 3000        Pick up a hook created earlier\n  hook config --token <token>        Save the owner token needed for fixed names\n\nSet HOOK_URL to use another server and HOOK_TOKEN to pass the token directly."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -35,11 +36,38 @@ enum Command {
         #[arg(long, help = "Local port or URL to send each request to as it arrives")]
         to: Option<String>,
     },
+    #[command(
+        about = "List the latest 100 requests a hook recorded, oldest first: id, method, path, size, time"
+    )]
+    Requests {
+        #[arg(help = "Hook name, URL, or watch link ending in #key")]
+        hook: String,
+        #[arg(
+            long,
+            help = "Print an array of {id, at, method, path, size, headers, truncated, body, bodyEncoding}; bodyEncoding is utf8, or base64 for binary"
+        )]
+        json: bool,
+    },
+    #[command(about = "Show one recorded request with its headers and body")]
+    Show {
+        #[arg(help = "Hook name, URL, or watch link ending in #key")]
+        hook: String,
+        #[arg(help = "Request id from hook requests; defaults to the latest request")]
+        id: Option<u64>,
+        #[arg(
+            long,
+            conflicts_with = "json",
+            help = "Print only the exact body bytes, for saving to a file"
+        )]
+        body: bool,
+        #[arg(long, help = "Print the same object as hook requests --json")]
+        json: bool,
+    },
     #[command(about = "Send recorded requests to a local server again")]
     Replay {
         #[arg(help = "Hook name, URL, or watch link ending in #key")]
         hook: String,
-        #[arg(help = "Request ids to replay; defaults to the latest request")]
+        #[arg(help = "Request ids from hook requests, in order; defaults to the latest request")]
         ids: Vec<u64>,
         #[arg(long, help = "Local port or URL to send them to")]
         to: String,
@@ -83,6 +111,15 @@ async fn run(cli: Cli) -> Result<()> {
         Some(Command::Replay { hook, ids, to }) => {
             deliver::replay(&api::resolve(&hook)?, ids, deliver::Target::parse(&to)?).await
         }
+        Some(Command::Requests { hook, json }) => {
+            inspect::requests(&api::resolve(&hook)?, json).await
+        }
+        Some(Command::Show {
+            hook,
+            id,
+            body,
+            json,
+        }) => inspect::show(&api::resolve(&hook)?, id, body, json).await,
         Some(Command::Ls) => {
             for (name, saved) in config::load()?.hooks {
                 output::line(&format!("{name:<10} {}", saved.url))?;
