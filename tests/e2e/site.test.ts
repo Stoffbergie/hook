@@ -7,13 +7,17 @@ test("browsers get the homepage and curl gets usage text", async () => {
   assert.match(page.headers.get("content-type") ?? "", /text\/html/);
   const html = await page.text();
   assert.match(html, /<h1>Capture, inspect and replay webhooks to localhost\.<\/h1>/);
-  assert.match(html, /<p hidden id="automation">Agents and automation:/);
+  assert.match(html, /<p hidden id="automation">Agents and scripts:/);
   assert.ok(html.indexOf("hook --to 3000") < html.indexOf("<details>"), "everyday commands come before the hidden details");
-  assert.ok(html.indexOf("curl -i -X POST") > html.indexOf("<details>"), "the curl API sits inside More options");
+  assert.ok(html.indexOf("curl -X POST") > html.indexOf("<details>"), "the curl API sits inside More options");
 
   const text = await (await fetch(baseUrl)).text();
-  assert.match(text, /^hook: Capture, inspect and replay webhooks to localhost\.\n\nAgents and automation:/);
+  assert.match(text, /^hook: Capture, inspect and replay webhooks to localhost\.\n\nAgents and scripts:/);
   assert.match(text, /hook replay stripe --to 3000/);
+
+  const preferred = await fetch(baseUrl, { headers: { Accept: "text/markdown, text/html;q=0.9" } });
+  assert.equal(await preferred.text(), text);
+  assert.equal(await (await fetch(`${baseUrl}/llms.txt`, { headers: { Accept: "text/html" } })).text(), text);
 });
 
 test("a hook's watch link opens a live viewer page", async () => {

@@ -34,71 +34,86 @@ type Row = [command: string, label: string, description: string];
 type Section = { title: string; rows: Row[] };
 
 const AUTOMATION_GUIDANCE =
-  "Agents and automation: create catching URLs with curl and read what arrived as JSON, sending the X-Hook-Key value as a Bearer token. Never print, log or share a hook key or the owner token. Resend captured requests with hook replay instead of rebuilding them. Delete the hooks you created when the task is done.";
+  "Agents and scripts: hook new prints a URL and exits, hook wait, hook requests and hook show read what arrived, and hook watch delivers to a local server. Without the CLI, use the HTTP API below. Never print, log or share a hook key, a watch link (it ends in the key) or the owner token. Resend captured requests with hook replay instead of rebuilding them. Delete the hooks you created when the task is done.";
 
 function usage(origin: string, domain: string): Section[] {
   return [
-    { title: "Install", rows: [["brew install stoffbergie/tap/hook", "", "Install the hook CLI with Homebrew on macOS or Linux."]] },
+    {
+      title: "Install",
+      rows: [
+        ["brew install stoffbergie/tap/hook", "", "With Homebrew, on macOS or Linux."],
+        [
+          `curl -fsSL ${origin}/install.sh | sh`,
+          "Without Homebrew",
+          "Install the macOS or Linux build into ~/.local/bin, checksum verified. For another folder, end the command with | HOOK_INSTALL_DIR=./bin sh."
+        ]
+      ]
+    },
     {
       title: "Use",
       rows: [
-        ["hook", "Get a URL", `Create a URL on ${domain} that records every request sent to it and replies ok, and print each request as it arrives.`],
-        [
-          "hook --to 3000",
-          "Deliver to localhost",
-          "Also send each request to localhost:3000 as it arrives, with its method, path, headers and body. Your server's reply is printed here; the sender always gets ok."
-        ],
-        [
-          "hook replay stripe --to 3000",
-          "Replay a webhook",
-          "Send the latest recorded request to a local port again, signature headers and all. Useful for webhooks that arrived while your server was down."
-        ],
-        ["hook ls", "Your hooks", "List the hooks created from this machine with their URLs."],
-        ["hook rm stripe", "Delete a hook", "Remove a hook and everything it recorded straight away."]
+        ["hook", "Get a URL", `Create a URL on ${domain} that records every request sent to it and replies ok, and print each request as it arrives. Runs until stopped.`],
+        ["hook --to 3000", "Deliver to localhost", "Also send each request to localhost:3000 as it arrives, unchanged. Your server's reply is printed here; the sender always gets ok."],
+        ["hook replay stripe --to 3000", "Replay a webhook", "Send the latest recorded request to a local port again, unchanged. Useful after your server was down."],
+        ["hook ls", "Your hooks", "List the hooks created here. Their keys are saved, so commands take just the name."],
+        ["hook rm stripe", "Delete a hook", "Remove a hook and everything it recorded. Takes several names."]
       ]
     },
     {
       title: "More",
       rows: [
-        ["hook --name stripe", "Pick the URL", `Use a fixed URL like stripe.${domain} and keep it every time you start hook with that name. Needs the owner token.`],
-        ["hook watch stripe --to 3000", "Pick up later", "Watch a hook created earlier and, with --to, deliver new requests to a local port. Its watch link shows the same thing live in a browser."],
+        ["hook new", "Get a URL and exit", "Print a new URL and exit. The hook keeps recording."],
+        ["hook requests stripe", "List what arrived", "List every recorded request with its id, oldest first. Add --json for an array with full headers and bodies."],
+        ["hook wait stripe --path /paid --timeout 60", "Wait for one", "Wait for a request to that path and print its id, for scripts. Exit 1 on timeout."],
+        ["hook show stripe 12", "Read one request", "Print request 12 with its headers and body. Add --body for only the exact body bytes, or --json. Without an id it shows the latest."],
+        ["hook watch stripe --to 3000", "Pick up later", "Watch a hook created earlier and, with --to, deliver new requests to a local port. Runs until stopped, so start it in the background."],
         ["hook replay stripe 12 15 --to http://localhost:8080", "Replay chosen requests", "Replay requests by id, in order, to a local port or any URL."],
-        ["hook config --token <token>", "Set the owner token", "Save the owner token that allows fixed names on this machine."]
+        ["hook --name stripe", "Pick the URL", `Use a fixed URL like stripe.${domain}. Needs the owner token.`],
+        ["hook config --token <token>", "Set the owner token", "Save the owner token on this machine."]
       ]
     },
     {
-      title: "curl",
+      title: "HTTP API",
       rows: [
         [
-          `curl -i -X POST ${origin}`,
+          `curl -X POST -H 'Accept: application/json' ${origin}`,
           "Get a URL",
-          "Create a catching URL. The response has the URL, an X-Hook-Key header for reading what arrived and an X-Hook-Watch link for the browser. Add -H 'Accept: application/json' for JSON."
+          "Create a hook: {name, url, key, watch, owned}. Keep the key; it reads and deletes the hook. owned is true when made with the owner token."
         ],
         [
           `curl https://<name>.${domain}/stripe -d '{"paid":true}'`,
           "Send it a webhook",
-          "Any method, path, header and body is recorded. Bodies are kept up to 1 MB each, and the latest 100 requests are kept."
+          "Any method, path, header and body is recorded. A body over 1 MB is cut to its first 1 MB and marked truncated."
         ],
         [
           `curl -H 'Authorization: Bearer <key>' ${origin}/<name>`,
           "See what arrived",
-          "JSON with the URL, when it expires and the latest requests. Add /requests/<id> for one request with its headers and body."
+          `{name, url, owned, expiresAt, requests: [{id, at, method, path, size, truncated}]} with every kept request, newest first, without bodies. If someone sent you a watch link, it is ${origin}/<name>#<key>.`
         ],
-        [`curl -X DELETE -H 'Authorization: Bearer <key>' ${origin}/<name>`, "Delete a hook", "Remove the URL and everything it recorded."]
+        [
+          `curl -H 'Authorization: Bearer <key>' '${origin}/<name>/requests?after=<id>'`,
+          "Poll for new ones",
+          "All requests with a higher id, newest first, as an array of the same summaries, never paged. Poll this to wait for a webhook. Add &bodies=true for full requests as below."
+        ],
+        [
+          `curl -H 'Authorization: Bearer <key>' ${origin}/<name>/requests/<id>`,
+          "Read one request",
+          "{id, at, method, path, size, headers, truncated, body, bodyEncoding}. path includes the query. Header names are lowercase. bodyEncoding is utf8, or base64 for binary."
+        ],
+        [`curl -X DELETE -H 'Authorization: Bearer <key>' ${origin}/<name>`, "Delete a hook", "Remove the hook."]
       ]
     }
   ];
 }
 
 const LIMITS =
-  "Hooks last 7 days after their last request or watcher. Each keeps its latest 100 requests with bodies up to 1 MB. Errors are plain text: 401 missing key, 403 owner only, 404 unknown hook, 429 too many requests.";
+  "Hooks last 7 days after their last request or watcher; reading does not extend that. Each keeps only its latest 100 requests; ids count up from 1 and older ones return 404. Up to 30 new hooks and 300 reads a minute per address. Errors are plain text: 401 missing key, 403 owner only, 404 unknown hook, 429 too many requests.";
 
-export function homeText(origin: string, domain: string): string {
+export function guideText(origin: string, domain: string): string {
   const lines = [`hook: ${TAGLINE}`, "", AUTOMATION_GUIDANCE, ""];
   for (const section of usage(origin, domain)) {
     lines.push(section.title.toUpperCase());
-    const width = Math.max(...section.rows.map(([command]) => command.length));
-    for (const [command, , description] of section.rows) lines.push(`  ${command.padEnd(width)}  # ${description}`);
+    for (const [command, , description] of section.rows) lines.push(`  ${command}  # ${description}`);
     lines.push("");
   }
   lines.push(LIMITS, "");
@@ -116,7 +131,7 @@ export function homePage(origin: string, domain: string): string {
 <p hidden id="automation">${escapeHtml(AUTOMATION_GUIDANCE)}</p>
 ${sections.slice(0, 2).join("")}
 <details><summary>More options</summary>${sections.slice(2).join("")}<p>${escapeHtml(LIMITS)}</p></details>
-<footer><p><a href="${SOURCE_URL}">Source</a></p></footer>
+<footer><p><a href="${SOURCE_URL}">Source</a> · <a href="/llms.txt">Guide for agents and scripts</a></p></footer>
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "hook", url: `${origin}/`, description: TAGLINE })}</script>`,
     {
       description: TAGLINE,

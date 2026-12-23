@@ -6,7 +6,7 @@ Contract notes for this repo:
 - Reading or deleting a hook needs its key or the owner token. Browsers carry the key in the URL fragment and the WebSocket subprotocol, never in a query string.
 - Watchers get one JSON `request` event per new request. The CLI fetches the full request over HTTP and delivers it to localhost itself; after a reconnect it lists what it missed with `?after=`. Watchers detect a silently dead socket themselves: the CLI sends WebSocket protocol pings, the browser viewer sends the text `ping`, which the Durable Object answers with `pong` through its WebSocket auto-response without waking.
 - Each hook keeps its latest 100 requests with bodies up to 1 MB and deletes itself with an alarm 7 days after its last use.
-- The usage rows in `src/pages.ts` are the documentation: the homepage, its hidden descriptions for agents and the text that curl gets come from them.
+- The usage rows in `src/pages.ts` are the documentation: the homepage, its hidden descriptions for agents, `/llms.txt` and the text that curl gets come from them. Keep that text under 4,000 characters, because many agents cut a page there.
 - Pages are monospace, monotone and framework-free, with system fonts only, matching keep.stoff.dev and reach.stoff.dev.
 - Tests are end-to-end in `tests/e2e` against the real Worker with the real CLI and real local servers. Cover user workflows, not internals.
 - `tests/e2e/properties.test.ts` checks invariants with generated inputs (fast-check) against the same Worker: byte-for-byte capture, limits, key isolation, hook hosts only recording, and the viewer never running a requested name as script. Its method list is what Cloudflare accepts; it skips OPTIONS and backslashes because the local Vite server answers those itself.
