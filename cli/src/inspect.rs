@@ -1,6 +1,9 @@
 use crate::{api, output};
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
 use std::io::Write;
+use std::time::{Duration, Instant};
+
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 pub async fn requests(hook: &api::Hook, json: bool) -> Result<()> {
     if json {
@@ -23,6 +26,31 @@ pub async fn requests(hook: &api::Hook, json: bool) -> Result<()> {
         output::request(request.id, &request.method, &request.path, "", &detail)?;
     }
     Ok(())
+}
+
+pub async fn wait(hook: &api::Hook, path: Option<&str>, timeout: Duration) -> Result<()> {
+    let deadline = Instant::now() + timeout;
+    let seconds = timeout.as_secs();
+    loop {
+        let recorded = match api::list(hook, 0, 100).await {
+            Err(error) if !api::may_recover(&error) => return Err(error),
+            recorded => recorded,
+        };
+        let first = recorded.iter().flatten().rev().find(|request| {
+            let (pathname, _) = request.path.split_once('?').unwrap_or((&request.path, ""));
+            path.is_none_or(|wanted| wanted == pathname)
+        });
+        if let Some(request) = first {
+            return Ok(output::line(&request.id.to_string())?);
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            recorded.with_context(|| format!("gave up after {seconds}s"))?;
+            let place = path.map(|path| format!(" at {path}")).unwrap_or_default();
+            bail!("nothing arrived{place} within {seconds}s");
+        }
+        tokio::time::sleep(POLL_INTERVAL.min(remaining)).await;
+    }
 }
 
 pub async fn show(hook: &api::Hook, id: Option<u64>, body: bool, json: bool) -> Result<()> {

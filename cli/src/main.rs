@@ -1,6 +1,7 @@
 use anyhow::{bail, Result};
 use clap::{Parser, Subcommand};
 use std::io::IsTerminal;
+use std::time::Duration;
 
 mod api;
 mod config;
@@ -15,7 +16,7 @@ mod watch;
     version,
     about = "Capture, inspect and replay webhooks to localhost.",
     args_conflicts_with_subcommands = true,
-    after_help = "Examples:\n  hook                               Get a URL and print requests as they arrive\n  hook --to 3000                     Also send each request to localhost:3000\n  hook new                           Get a URL and exit, for scripts\n  hook requests k3m9xq2a             List what a hook has recorded\n  hook show k3m9xq2a 2 --body        Print the exact body of request 2\n  hook --name stripe --to 3000       Use a fixed URL like stripe.hook.stoff.dev\n  hook new --name stripe             Get that fixed URL and exit\n  hook replay stripe --to 3000       Send the latest request again\n  hook watch stripe --to 3000        Pick up a hook created earlier\n  hook config --token <token>        Save the owner token needed for fixed names\n\nSet HOOK_URL to use another server and HOOK_TOKEN to pass the token directly."
+    after_help = "Examples:\n  hook                               Get a URL and print requests as they arrive\n  hook --to 3000                     Also send each request to localhost:3000\n  hook new                           Get a URL and exit, for scripts\n  hook requests k3m9xq2a             List what a hook has recorded\n  hook show k3m9xq2a 2 --body        Print the exact body of request 2\n  hook wait k3m9xq2a --path /done    Wait for a request to /done, then print its id\n  hook --name stripe --to 3000       Use a fixed URL like stripe.hook.stoff.dev\n  hook new --name stripe             Get that fixed URL and exit\n  hook replay stripe --to 3000       Send the latest request again\n  hook watch stripe --to 3000        Pick up a hook created earlier\n  hook config --token <token>        Save the owner token needed for fixed names\n\nSet HOOK_URL to use another server and HOOK_TOKEN to pass the token directly."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -53,6 +54,20 @@ enum Command {
             help = "Print an array of {id, at, method, path, size, headers, truncated, body, bodyEncoding}; bodyEncoding is utf8, or base64 for binary"
         )]
         json: bool,
+    },
+    #[command(
+        about = "Wait until a hook has a matching request, new or already recorded, and print only its id; exit 1 on timeout"
+    )]
+    Wait {
+        #[arg(help = "Hook name, URL, or watch link ending in #key")]
+        hook: String,
+        #[arg(
+            long,
+            help = "Only a request to exactly this path, like /build/finished; any query is ignored"
+        )]
+        path: Option<String>,
+        #[arg(long, default_value_t = 60, help = "Seconds to wait")]
+        timeout: u64,
     },
     #[command(about = "Show one recorded request with its headers and body")]
     Show {
@@ -139,6 +154,14 @@ async fn run(cli: Cli) -> Result<()> {
         }
         Some(Command::Requests { hook, json }) => {
             inspect::requests(&api::resolve(&hook)?, json).await
+        }
+        Some(Command::Wait {
+            hook,
+            path,
+            timeout,
+        }) => {
+            let hook = api::resolve(&hook)?;
+            inspect::wait(&hook, path.as_deref(), Duration::from_secs(timeout)).await
         }
         Some(Command::Show {
             hook,

@@ -189,13 +189,39 @@ async fn checked(response: Response) -> Result<Response> {
         return Ok(response);
     }
     let status = response.status();
-    let text = response.text().await.unwrap_or_default();
-    bail!("{} ({})", text.trim(), status.as_u16())
+    let message = response.text().await.unwrap_or_default();
+    Err(Answered { status, message }.into())
 }
 
 pub fn is_temporary(status: StatusCode) -> bool {
     status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
 }
+
+pub fn may_recover(error: &anyhow::Error) -> bool {
+    match error.downcast_ref::<Answered>() {
+        Some(answered) => is_temporary(answered.status),
+        None => error.downcast_ref::<reqwest::Error>().is_some(),
+    }
+}
+
+#[derive(Debug)]
+struct Answered {
+    status: StatusCode,
+    message: String,
+}
+
+impl std::fmt::Display for Answered {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{} ({})",
+            self.message.trim(),
+            self.status.as_u16()
+        )
+    }
+}
+
+impl std::error::Error for Answered {}
 
 #[derive(Debug)]
 pub struct Refused(pub u16);

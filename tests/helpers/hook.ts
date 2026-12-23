@@ -62,9 +62,11 @@ export async function detail(name: string, credential: string, id: number): Prom
 
 export type Cli = { process: ChildProcess; output: () => string; stop: () => void };
 
-export function spawnCli(args: string[], options: { token?: string; home?: string } = {}): Cli {
+export type CliOptions = { token?: string; home?: string; url?: string };
+
+export function spawnCli(args: string[], options: CliOptions = {}): Cli {
   const home = options.home ?? newHome();
-  const env: Record<string, string> = { ...(process.env as Record<string, string>), HOOK_URL: baseUrl, HOME: home, XDG_CONFIG_HOME: home, NO_COLOR: "1" };
+  const env: Record<string, string> = { ...(process.env as Record<string, string>), HOOK_URL: options.url ?? baseUrl, HOME: home, XDG_CONFIG_HOME: home, NO_COLOR: "1" };
   if (options.token) env.HOOK_TOKEN = options.token;
   else delete env.HOOK_TOKEN;
   const child = spawn(cliPath, args, { env });
@@ -81,7 +83,7 @@ export function newHome(): string {
   return mkdtempSync(join(tmpdir(), "hook-cli-"));
 }
 
-export async function startCatching(args: string[], options: { token?: string; home?: string } = {}): Promise<Cli & { name: string }> {
+export async function startCatching(args: string[], options: CliOptions = {}): Promise<Cli & { name: string }> {
   const cli = spawnCli(args, options);
   const url = await waitFor(
     () => cli.output().match(new RegExp(`https://[a-z0-9-]+\\.${hookDomain.replace(".", "\\.")}`))?.[0],
@@ -91,7 +93,7 @@ export async function startCatching(args: string[], options: { token?: string; h
   return { ...cli, name: new URL(url).hostname.split(".")[0] };
 }
 
-export async function startWatching(args: string[], options: { token?: string; home?: string } = {}): Promise<Cli> {
+export async function startWatching(args: string[], options: CliOptions = {}): Promise<Cli> {
   const cli = spawnCli(args, options);
   await waitFor(
     () => (cli.output().includes("Watching") ? true : undefined),
@@ -100,7 +102,7 @@ export async function startWatching(args: string[], options: { token?: string; h
   return cli;
 }
 
-export async function runCli(args: string[], options: { token?: string; home?: string } = {}): Promise<{ code: number | null; output: string }> {
+export async function runCli(args: string[], options: CliOptions = {}): Promise<{ code: number | null; output: string }> {
   const cli = spawnCli(args, options);
   const code = await new Promise<number | null>((resolve) => cli.process.on("exit", resolve));
   return { code, output: cli.output() };
@@ -166,4 +168,26 @@ export function uniqueName(prefix: string): string {
 export function textOf(data: RawData): string {
   if (Array.isArray(data)) return Buffer.concat(data).toString("utf8");
   return Buffer.from(data as ArrayBuffer).toString("utf8");
+}
+
+export async function startUnreliableHook(failures: number): Promise<{ url: string; close: () => Promise<void> }> {
+  let answered = 0;
+  const server = createServer(async (request, response) => {
+    answered += 1;
+    if (answered === 1) {
+      request.socket.destroy();
+      return;
+    }
+    if (answered <= failures) {
+      response.writeHead(429).end("Too many requests. Try again in a minute.");
+      return;
+    }
+    const reply = await fetch(`${baseUrl}${request.url}`, { headers: { Authorization: request.headers.authorization ?? "" } });
+    response.writeHead(reply.status).end(await reply.text());
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () => new Promise((resolve) => server.close(() => resolve()))
+  };
 }
