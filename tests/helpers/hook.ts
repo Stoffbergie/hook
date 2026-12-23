@@ -27,6 +27,11 @@ export async function createHook(options: { token?: string; name?: string } = {}
   return (await response.json()) as Created;
 }
 
+export async function roomInRateLimitMinute(): Promise<void> {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 10_000) await new Promise((resolve) => setTimeout(resolve, left));
+}
+
 export function send(name: string, path: string, init: { method?: string; headers?: Record<string, string>; body?: string; host?: string } = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const length = init.body === undefined ? {} : { "content-length": String(Buffer.byteLength(init.body)) };
