@@ -193,6 +193,10 @@ async fn checked(response: Response) -> Result<Response> {
     bail!("{} ({})", text.trim(), status.as_u16())
 }
 
+pub fn is_temporary(status: StatusCode) -> bool {
+    status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
+}
+
 #[derive(Debug)]
 pub struct Refused(pub u16);
 

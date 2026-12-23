@@ -50,7 +50,11 @@ async fn session(hook: &api::Hook, deliverer: Option<&Deliverer>, last: &mut u64
     let (mut socket, _) = match tokio_tungstenite::connect_async(request).await {
         Ok(connected) => connected,
         Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
-            return Err(api::Refused(response.status().as_u16()).into())
+            let status = response.status();
+            if api::is_temporary(status) {
+                anyhow::bail!("hook answered {}", status.as_u16());
+            }
+            return Err(api::Refused(status.as_u16()).into());
         }
         Err(error) => return Err(error.into()),
     };
