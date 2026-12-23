@@ -110,7 +110,14 @@ async fn arrived(
     }
     match deliverer {
         Some(deliverer) => {
-            deliverer.send(hook, request.id).await?;
+            if !deliverer.send(hook, request.id).await? {
+                output::note(&format!(
+                    "Send it once your server is up: hook replay {} {} --to {}",
+                    hook.name,
+                    request.id,
+                    deliverer.target()
+                ));
+            }
         }
         None => output::request(
             request.id,

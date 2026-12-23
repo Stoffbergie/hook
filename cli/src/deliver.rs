@@ -32,9 +32,7 @@ impl Target {
     }
 
     pub fn display(&self) -> &str {
-        self.http
-            .split_once("://")
-            .map_or(self.http.as_str(), |(_, rest)| rest)
+        self.http.strip_prefix("http://").unwrap_or(&self.http)
     }
 }
 

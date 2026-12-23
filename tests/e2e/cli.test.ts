@@ -44,9 +44,8 @@ test("hook --to delivers header values that are not ASCII", async () => {
     const utf8 = "café ✓";
     await send(cli.name, "/unicode", { method: "POST", headers: { "x-name": Buffer.from(utf8).toString("latin1") }, body: "{}" });
     await printed(cli, /POST\s+200\s+\/unicode/);
-    const key = cli.output().match(/#([A-Za-z0-9_-]+)/)?.[1] ?? "";
-    const [summary] = await requests(cli.name, key);
-    const recorded = await detail(cli.name, key, summary.id);
+    const [summary] = await requests(cli.name, ownerToken);
+    const recorded = await detail(cli.name, ownerToken, summary.id);
     const [delivered] = local.received;
     assert.equal(Buffer.from(String(delivered.headers["x-name"]), "latin1").toString("utf8"), recorded.headers["x-name"]);
   } finally {
@@ -61,7 +60,8 @@ test("a webhook missed while the local server was down can be replayed", async (
   const cli = await startCatching(["--to", String(port)], { home });
   try {
     await send(cli.name, "/missed", { method: "POST", body: "late" });
-    await printed(cli, /nothing answered on localhost/);
+    await printed(cli, new RegExp(`nothing answered on localhost[\\s\\S]*hook replay ${cli.name} 1 --to localhost:${port}`));
+    assert.doesNotMatch(cli.output(), /#/, "a log file never gets the watch link, which ends in the key");
     assert.equal(cli.process.exitCode, null, "hook keeps catching after a failed delivery");
 
     const local = await startLocal(port);
